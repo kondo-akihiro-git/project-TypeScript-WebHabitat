@@ -20,7 +20,6 @@ node scripts/report.mjs tests/results/*.jsonl
 - 固定ページ(`tests/fixtures/`)は CI の必須検証と同じ。実在サイトは `tests/sites-ci.txt`(8件)・`tests/sites.txt`(約600件)。
 - 他のブラウザ: `node scripts/e2e500.mjs edge` など(`brave` `opera` `operagx` `vivaldi` `arc` `yandex` `whale` `comet` `dia` `ecosia` ほか。macOS の /Applications にあるもの)。
 - Safari(iPhone): `sh scripts/safari.sh` で Xcode プロジェクトを作り、シミュレーターで実行。
-- README の画像: `node scripts/shots.mjs`(`docs/images/` を撮り直す)。
 
 ## CI/CD(GitHub Actions)
 - `ci.yml`: PR と main への push。`unit`(テスト・zip)と `e2e`(固定ページ×3環境)が必須。`live-sites`(実在サイト)は参考情報で、失敗しても CI は失敗にならない。毎週月曜3時(日本時間)にも実行。

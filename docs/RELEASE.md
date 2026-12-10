@@ -7,9 +7,9 @@
 ## 持ち主の作業(アカウント・支払い・規約への同意が必要なため AI は行わない)
 1. **Chrome ウェブストア**: デベロッパー登録(登録料あり・金額は登録画面で確認)→ GitHub Release の zip を提出。掲載文は `store/listing.md`。有料機能は外部決済である旨を説明欄に書く。
 2. **Edge アドオン / Opera アドオン**: 各ストアに同じ zip を提出(Edge は Chrome 版がそのまま使える)。
-3. **Cloudflare**(割り勘と別アカウント推奨): `wrangler login` → `wrangler d1 create web-habitat` → 出てきた database_id を `backend/wrangler.toml` に書く → `wrangler d1 execute web-habitat --file=backend/schema.sql` → API トークンを作り GitHub の Secrets に `CLOUDFLARE_API_TOKEN` として登録。
-4. **ライセンス鍵**: `node scripts/gen-keys.mjs` → 公開鍵を `src/licensing/license.ts`、秘密鍵を `wrangler secret put ED25519_PRIVATE_PKCS8_B64`。
-5. **Stripe**: 本番キーを `wrangler secret put STRIPE_SECRET_KEY`。Webhook(checkout.session.completed / checkout.session.async_payment_succeeded / charge.refunded)を `<API の URL>/stripe/webhook` に登録し、署名シークレットを `wrangler secret put STRIPE_WEBHOOK_SECRET`。
+3. **Cloudflare**(割り勘と別アカウント推奨): `wrangler login` → `cd backend` → `wrangler d1 create web-habitat` → 出てきた database_id を `backend/wrangler.toml` に書く → `wrangler d1 execute web-habitat --remote --file=schema.sql` → API トークンを作り GitHub の Secrets に `CLOUDFLARE_API_TOKEN` として登録。
+4. **ライセンス鍵**: `node scripts/gen-keys.mjs` → 公開鍵を `src/licensing/license.ts`、秘密鍵を `cd backend && wrangler secret put ED25519_PRIVATE_PKCS8_B64`。
+5. **Stripe**: 本番キーを `cd backend && wrangler secret put STRIPE_SECRET_KEY`。Webhook(checkout.session.completed / checkout.session.async_payment_succeeded / charge.refunded)を `<API の URL>/stripe/webhook` に登録し、署名シークレットを `cd backend && wrangler secret put STRIPE_WEBHOOK_SECRET`。
 6. **URL の差し替え**: `API_BASE` / `SITE` のダミー URL(`*.example`)を実際の URL に置き換えて PR → マージ → タグで再リリース。
 7. **iPhone / Mac の Safari**: Apple Developer Program(年額)に登録 → `sh scripts/safari.sh` → Xcode で署名して App Store Connect に提出。
 
