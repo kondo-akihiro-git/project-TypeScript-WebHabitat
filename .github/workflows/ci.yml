@@ -27,8 +27,8 @@ jobs:
       - run: npm ci
       - run: npx playwright-core install --with-deps chromium
       - run: node scripts/build.mjs
-      - run: SITES=tests/sites-ci.txt node scripts/e2e500.mjs chromium 4
-      - run: SITES=tests/sites-ci.txt node scripts/e2e500.mjs mobile 4
+      - run: SITES=tests/sites-ci.txt node scripts/e2e500.mjs chromium 2
+      - run: SITES=tests/sites-ci.txt node scripts/e2e500.mjs mobile 2
       - name: summary (fails the job if any site failed)
         run: node scripts/report.mjs tests/results/chromium.jsonl tests/results/mobile.jsonl
       - uses: actions/upload-artifact@v4

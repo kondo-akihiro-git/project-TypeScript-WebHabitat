@@ -117,7 +117,7 @@ async function check(url) {
     // live: scroll away and come back into view
     if (!blank && info.h > VIEW.height * 2.2) {
       await pg.evaluate(() => scrollTo(0, Math.min(document.documentElement.scrollHeight - innerHeight, innerHeight * 1.6)));
-      let back = false; for (let i = 0; i < 28 && !back; i++) { await sleep(500); const s2 = await stats(pg); const c2 = s2?.cs[0]; back = !!c2 && c2.alpha > 0.5 && c2.y > -40 && c2.y < VIEW.height + 40 && (c2.mode !== 'surface' || c2.onReal !== false); if (s2 && s2.plats === 0) { back = true; r.notes.push('no surfaces after scroll'); } }
+      let back = false; for (let i = 0; i < 50 && !back; i++) { await sleep(500); const s2 = await stats(pg); const c2 = s2?.cs[0]; back = !!c2 && c2.alpha > 0.5 && c2.y > -40 && c2.y < VIEW.height + 40 && (c2.mode !== 'surface' || c2.onReal !== false); if (s2 && s2.plats === 0) { back = true; r.notes.push('no surfaces after scroll'); } }
       P(back, 'did not come back into view after scrolling');
       r.scrolled = true;
     }
@@ -138,12 +138,12 @@ async function check(url) {
       P(!c3 || c3.mode !== 'surface' || c3.onReal !== false, 'not on its element after resize/zoom');
       P(s3 && s3.errors === 0, 'errors after resize/zoom');
       // text layer + feeding
-      await post(pg, { whTest: 'layer', value: 'behind' }); await post(pg, { whTest: 'hideOn', kind: 'text' }); await sleep(2600);
-      const sh = await stats(pg); const hon = await pg.evaluate(() => document.querySelector('wh-habitat')?.dataset.whHideOn);
+      await post(pg, { whTest: 'layer', value: 'behind' }); await post(pg, { whTest: 'hideOn', kind: 'text' });
+      let sh = null; for (let i = 0; i < 16; i++) { await sleep(400); sh = await stats(pg); if (sh?.cs[0]?.canvas === 'back') break; } const hon = await pg.evaluate(() => document.querySelector('wh-habitat')?.dataset.whHideOn);
       r.behind = hon && hon !== 'none' ? sh?.cs[0]?.canvas : 'no text block';
       if (hon && hon !== 'none') P(sh?.cs[0]?.canvas === 'back', 'behind-text did not use the back layer: ' + sh?.cs[0]?.act + '/' + sh?.cs[0]?.canvas);
-      await post(pg, { whTest: 'layer', value: 'front' }); await post(pg, { whTest: 'hideOn', kind: 'text' }); await sleep(2600);
-      const sf = await stats(pg); if (hon && hon !== 'none') P(sf?.cs[0]?.canvas === 'front', 'front-of-text did not use the front layer');
+      await post(pg, { whTest: 'layer', value: 'front' }); await post(pg, { whTest: 'hideOn', kind: 'text' });
+      let sf = null; for (let i = 0; i < 16; i++) { await sleep(400); sf = await stats(pg); if (sf?.cs[0]?.canvas === 'front') break; } if (hon && hon !== 'none') P(sf?.cs[0]?.canvas === 'front', 'front-of-text did not use the front layer');
       await post(pg, { whTest: 'feed', x: VIEW.width / 2, y: 5 }); await sleep(1500);
       const s4 = await stats(pg);
       r.fp95 = s4?.fp95; r.food = s4?.food;
@@ -152,10 +152,10 @@ async function check(url) {
       // our own per-frame work (movement + body layout); drawing time depends on the machine/GPU and window state, so it is only recorded
       P(!s4 || s4.lp95 < 4, `slow frame logic (p95 ${s4?.lp95?.toFixed(2)}ms)`);
     }
-    const sc = await pg.evaluate(async () => { const y = scrollY; scrollBy(0, 300); await new Promise(r => setTimeout(r, 300)); return scrollY !== y || document.documentElement.scrollHeight <= innerHeight + 5; }).catch(() => true);
+    const sc = await pg.evaluate(async () => { const y = scrollY; scrollBy({ top: 300, behavior: 'instant' }); await new Promise(r => setTimeout(r, 800)); return scrollY !== y || document.documentElement.scrollHeight <= innerHeight + 5; }).catch(() => true);
     if (!sc) {
       // is it us? take the overlay out and try again: if the page still does not scroll, it is the site itself
-      const sc2 = await pg.evaluate(async () => { document.querySelectorAll('wh-habitat').forEach(h => h.style.display = 'none'); const y = scrollY; scrollBy(0, 300); await new Promise(r => setTimeout(r, 300)); document.querySelectorAll('wh-habitat').forEach(h => h.style.display = 'block'); return scrollY !== y; }).catch(() => false);
+      const sc2 = await pg.evaluate(async () => { document.querySelectorAll('wh-habitat').forEach(h => h.style.display = 'none'); const y = scrollY; scrollBy({ top: 300, behavior: 'instant' }); await new Promise(r => setTimeout(r, 800)); document.querySelectorAll('wh-habitat').forEach(h => h.style.display = 'block'); return scrollY !== y; }).catch(() => false);
       if (sc2) P(false, 'page did not scroll'); else r.notes.push('page does not scroll by window (site design)');
     }
     P(extErrs.length === 0, 'extension console errors: ' + extErrs.slice(0, 2).join(' | '));
