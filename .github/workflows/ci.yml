@@ -3,6 +3,7 @@ on:
   push: { branches: [main] }
   pull_request:
   workflow_dispatch:
+  schedule: [{ cron: '0 18 * * 0' }]   # 毎週月曜 03:00(日本時間)に実在サイトの検証も回す
 permissions: { contents: read }
 jobs:
   unit:
@@ -16,8 +17,9 @@ jobs:
       - run: npm run zip
       - uses: actions/upload-artifact@v4
         with: { name: web-habitat-zip, path: release/web-habitat.zip }
-  e2e-smoke:
-    # real browser on a handful of live sites (desktop + phone emulation); the full 600-site run is done locally (scripts/e2e500.mjs)
+
+  # 必須の画面検証: リポジトリ内の固定ページ(tests/fixtures)を使うので毎回同じ結果になる
+  e2e:
     runs-on: ubuntu-latest
     needs: unit
     steps:
@@ -27,11 +29,34 @@ jobs:
       - run: npm ci
       - run: npx playwright-core install --with-deps chromium webkit
       - run: node scripts/build.mjs
-      - run: SITES=tests/sites-ci.txt node scripts/e2e500.mjs chromium 2
-      - run: SITES=tests/sites-ci.txt node scripts/e2e500.mjs mobile 2
-      - run: SITES=tests/sites-ci.txt node scripts/e2e500.mjs webkit-iphone 2
-      - name: summary (fails the job if any site failed)
-        run: node scripts/report.mjs tests/results/chromium.jsonl tests/results/mobile.jsonl tests/results/webkit-iphone.jsonl
+      - run: RETRY=0 SITES=tests/sites-fixtures.txt node scripts/e2e500.mjs chromium 1
+      - run: RETRY=0 SITES=tests/sites-fixtures.txt node scripts/e2e500.mjs mobile 1
+      - run: RETRY=0 SITES=tests/sites-fixtures.txt node scripts/e2e500.mjs webkit-iphone 1
+      - name: 結果のまとめ(1つでも失敗ならジョブを失敗にする)
+        run: node scripts/report.mjs --strict tests/results/chromium.jsonl tests/results/mobile.jsonl tests/results/webkit-iphone.jsonl
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: e2e-results, path: tests/results }
+
+  # 参考情報: 実在サイト(Wikipedia・GitHub など)。サイト側の表示が毎回変わるため、失敗してもCI全体は失敗にしない
+  live-sites:
+    runs-on: ubuntu-latest
+    needs: unit
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - run: npx playwright-core install --with-deps chromium webkit
+      - run: node scripts/build.mjs
+      - run: SITES=tests/sites-ci.txt OUT=tests/results/live-chromium.jsonl node scripts/e2e500.mjs chromium 2
+      - run: SITES=tests/sites-ci.txt OUT=tests/results/live-mobile.jsonl node scripts/e2e500.mjs mobile 2
+      - run: SITES=tests/sites-ci.txt OUT=tests/results/live-webkit.jsonl node scripts/e2e500.mjs webkit-iphone 2
+      - name: 結果のまとめ(画面の概要に表示)
+        if: always()
+        run: |
+          { echo '### 実在サイトの検証(参考)'; echo '```'; node scripts/report.mjs tests/results/live-*.jsonl || true; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: live-results, path: tests/results }

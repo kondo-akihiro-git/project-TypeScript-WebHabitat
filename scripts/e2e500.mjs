@@ -71,13 +71,14 @@ async function check(url) {
   pg.on('pageerror', e => { if (/chrome-extension:/.test(e.stack || '')) extErrs.push(String(e).slice(0, 200)); });
   const P = (cond, msg) => { if (!cond) r.problems.push(msg); };
   try {
-    try { await pg.goto('https://' + url, { waitUntil: 'domcontentloaded', timeout: 30000 }); }
+    try { await pg.goto(/^https?:/.test(url) ? url : 'https://' + url, { waitUntil: 'domcontentloaded', timeout: 30000 }); }
     catch (e) { r.unreachable = String(e).split('\n')[0].slice(0, 120); return r; }
     await sleep(2500);
     let st = null;
     for (let i = 0; i < 16; i++) { st = await stats(pg); if (st && st.cs[0] && st.cs[0].alpha > 0.5 && st.cs[0].mode === 'surface') break; await sleep(500); }
     const info = await pg.evaluate(() => ({ ct: document.contentType, vis: document.visibilityState, title: document.title.slice(0, 60), final: location.href.slice(0, 100), h: document.documentElement.scrollHeight })).catch(() => null);
     r.final = info?.final; r.title = info?.title;
+    if (process.env.CPU_SLOW && !IOS) { const cd = await ctx.newCDPSession(pg); await cd.send('Emulation.setCPUThrottlingRate', { rate: +process.env.CPU_SLOW }); }
     if (!info || info.ct !== 'text/html') { r.unreachable = 'not html: ' + info?.ct; return r; }
     if (!st) {
       // top-level navigated during load (redirect/challenge page) – give it one more chance
@@ -129,7 +130,8 @@ async function check(url) {
         // same rule as on load: if nothing in view is fit to stand on, waiting off-screen is the right thing to do
         await post(pg, { whTest: 'dump' }); await sleep(300);
         const cand = await pg.evaluate(() => { const d = JSON.parse(document.querySelector('wh-habitat').dataset.whDump); const v = d.view; return d.plats.filter(p => p.kind !== 'frame' && p.y > v.y + 30 && p.y < v.y + v.h - 20 && p.w >= 45 && p.x < v.x + v.w && p.x + p.w > v.x).length; }).catch(() => -1);
-        if (cand === 0) r.notes.push('nothing to stand on after scroll (creature waits)'); else P(false, `did not come back into view after scrolling (cand=${cand})`);
+        const cs2 = (await stats(pg))?.cs[0];
+        if (cand === 0) r.notes.push('nothing to stand on after scroll (creature waits)'); else P(false, `did not come back into view after scrolling (cand=${cand} act=${cs2?.act} mode=${cs2?.mode} y=${cs2?.y} alpha=${cs2?.alpha} vis=${await pg.evaluate(() => document.visibilityState).catch(() => '?')})`);
       }
       r.scrolled = true;
     }
@@ -180,12 +182,26 @@ async function check(url) {
   return r;
 }
 
+// local fixture pages (tests/fixtures) for the required CI check: same page every time, no network
+if (sites.some(u => u.startsWith('http://127.0.0.1:8790/'))) {
+  const http = await import('node:http'); const dir = path.resolve('tests/fixtures');
+  const srv = http.createServer((q, res) => { try { const b = readFileSync(path.join(dir, path.basename(q.url.split('?')[0]))); res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(b); } catch { res.writeHead(404); res.end(); } });
+  await new Promise((ok, ng) => { srv.once('error', ng); srv.listen(8790, '127.0.0.1', ok); }); srv.unref();
+}
+// live sites change from run to run: a site that fails is tried once more before it counts
+const RETRY = process.env.RETRY !== '0';
 let i = 0, done = 0;
 const t0 = Date.now();
 async function worker() {
   while (i < sites.length) {
     const url = sites[i++];
-    const r = await Promise.race([check(url), sleep(120000).then(() => ({ url, ok: false, problems: [], unreachable: 'site timed out (120s)' }))]);
+    const run = () => Promise.race([check(url), sleep(120000).then(() => ({ url, ok: false, problems: [], unreachable: 'site timed out (120s)' }))]);
+    let r = await run();
+    if (RETRY && !r.ok && !r.unreachable) {
+      const first = r, again = await run();
+      if (again.ok) { r = again; r.notes = [...(r.notes || []), 'passed on retry: ' + first.problems.join('; ').slice(0, 120)]; }
+      else if (!again.unreachable) { r = again; r.firstTry = first.problems; }   // a retry that could not even load the page keeps the first result
+    }
     appendFileSync(out, JSON.stringify(r) + '\n'); done++;
     const tag = r.unreachable ? 'UNREACH' : r.ok ? 'ok' : 'FAIL';
     console.log(`[${done}/${sites.length}] ${tag.padEnd(7)} ${url.slice(0, 40).padEnd(40)} ${r.problems.join('; ').slice(0, 160)}${r.unreachable ? r.unreachable.slice(0, 60) : ''}`);
