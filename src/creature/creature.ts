@@ -45,7 +45,7 @@ export class Creature {
   ant = [{ a: 0, v: 0 }, { a: 0, v: 0 }];
   // test/diagnostic counters
   stat = { jumps: 0, respawns: 0, blockedTurns: 0, nan: 0, why: '', turns: 0 };
-  textCover = 0; coverLong = 0;   // seconds the body has been lying over text while not walking
+  textCover = 0; coverLong = 0; edgeGrace = 0;   // seconds left in which a text-only page lets it stay at the window edge a while   // seconds the body has been lying over text while not walking
 
   constructor(sp: SpeciesDef, scale: number, id: number, rnd: () => number) {
     this.sp = sp; this.id = id; this.seed = Math.floor(rnd() * 1e9);
@@ -157,6 +157,7 @@ export class Creature {
       this.placeOn(fr, wrap(s, Pm), env.rnd() < 0.5 ? 1 : -1);
       this.alpha = 1; this.occluder = fr; this.u = 1; this.uMode = 'out'; this.stat.respawns++;
       this.start('peek', rr(env.rnd, 5, 9), { phase: 0, goal: 1 });
+      if (anywhere) this.edgeGrace = 12;
       return true;
     }
     return false;
@@ -460,7 +461,7 @@ export class Creature {
       }
       case 'drop': this.stepDrop(dt, env); break;
       case 'hide': { this.u = ease(clamp(this.actT / this.actDur, 0, 1)); if (this.actT >= this.actDur) { this.u = 1; this.start('hidden', rr(rnd, 5, 16), { leave: this.data.leave }); } break; }
-      case 'hidden': { this.u = 1; if (this.data.leave && this.actT > 1.5) { this.alpha = 0; this.u = 0; this.occluder = null; this.start('wait', rr(rnd, 2, 6)); break; } if (this.actT >= this.actDur) { this.uMode = 'out'; this.start('peek', rr(rnd, 7, 14), { phase: 0, goal: 1 }); } break; }
+      case 'hidden': { this.u = 1; if (this.data.leave && this.actT > 1.5) { this.alpha = 0; this.u = 0; this.occluder = null; this.start('wait', rr(rnd, 1.5, 4)); break; } if (this.actT >= this.actDur) { this.uMode = 'out'; this.start('peek', rr(rnd, 7, 14), { phase: 0, goal: 1 }); } break; }
       case 'peek': this.stepPeek(dt, env); break;
       case 'emerge': {
         const f = clamp(this.actT / this.actDur, 0, 1); this.u = this.uPeek() * (1 - ease(f)); this.headLiftT = 0.15;
@@ -475,7 +476,7 @@ export class Creature {
         break;
       }
       case 'fade': { this.speed = 0; this.alpha = Math.max(0, 1 - this.actT / this.actDur); if (this.actT >= this.actDur) { this.alpha = 0; this.start('wait', rr(rnd, 1, 3)); } break; }
-      case 'wait': if (this.actT >= this.actDur && !((env.frame && rnd() < 0.4 && this.enterFromEdge(env)) || this.descend(env) || this.enterFromEdge(env) || ((this.data.tries = (this.data.tries ?? 0) + 1) > 3 && this.enterFromEdge(env, true)))) { this.actT = 0; this.actDur = 1.5; } break;   // a page that is text from edge to edge: just peek in at the window edge
+      case 'wait': if (this.actT >= this.actDur && !((env.frame && rnd() < 0.4 && this.enterFromEdge(env)) || this.descend(env) || this.enterFromEdge(env) || ((this.data.tries = (this.data.tries ?? 0) + 1) > 1 && this.enterFromEdge(env, true)))) { this.actT = 0; this.actDur = 1.5; } break;   // a page that is text from edge to edge: just peek in at the window edge
       case 'look': case 'inspect': case 'stretch': default: {
         this.speed *= 0.85;
         if (this.act === 'stretch') { const f = this.actT / this.actDur; this.stretchT = f < 0.55 ? 0.18 : 0; this.headLiftT = f < 0.55 ? 0.4 : 0; }
@@ -497,13 +498,14 @@ export class Creature {
     // last resort: if it keeps ending up over text, let itself down on a thread to somewhere else
     const coveringNow = !tuckedBehind && this.mode !== 'drop' && this.act !== 'wait' && this.coversText(env);
     // sitting still on text counts double: a cat may stroll across the page, but should not settle on it
+    this.edgeGrace = Math.max(0, this.edgeGrace - dt);
     const still = ['idle', 'look', 'sleep', 'curl', 'inspect', 'eat', 'stretch', 'turn'].includes(this.act);
     this.coverLong = coveringNow ? this.coverLong + dt * (still ? 2 : 1) : Math.max(0, this.coverLong - dt * 0.5);
-    if (this.coverLong > 6 && this.mode === 'surface' && this.surf && !['hide', 'hidden', 'peek', 'emerge', 'fade'].includes(this.act)) { this.coverLong = 0; this.goalS = null; this.pendingEdge = null; this.plan = null; if (this.surf.p.kind === 'frame') this.start('hide', 2.5, { leave: true }); else if (this.head.ny < -0.5 || !this.landingBelow(this.head.x, this.head.y, env)) this.start('fade', 1.2); else this.letGo(); }
+    if (this.coverLong > 4.5 && this.mode === 'surface' && this.surf && !['hide', 'hidden', 'peek', 'emerge', 'fade'].includes(this.act)) { this.coverLong = 0; this.goalS = null; this.pendingEdge = null; this.plan = null; if (this.surf.p.kind === 'frame') this.start('hide', 2.5, { leave: true }); else if (this.head.ny < -0.5 || !this.landingBelow(this.head.x, this.head.y, env)) this.start('fade', 1.2); else this.letGo(); }
     if ((resting || walkingOver) && coveringNow) this.textCover += resting ? dt : dt * 0.5; else this.textCover = Math.max(0, this.textCover - dt * 2);
     if (this.textCover > 2.5 && this.mode === 'surface' && this.surf && ['idle', 'look', 'inspect', 'stretch', 'curl', 'sleep', 'startled'].includes(this.act)) { this.textCover = 0; this.startLocalWalk(env); }
     else if (this.textCover > 3 && walkingOver) { this.textCover = 0; this.goalS = null; this.pendingEdge = null; this.plan = null; this.start('idle', 0.3); }
-    else if (this.textCover > 1.5 && onFrameNow && !['hide', 'hidden', 'peek', 'emerge'].includes(this.act)) { this.textCover = 0; this.goalS = null; this.pendingEdge = null; this.plan = null; this.start('hide', 2.5, { leave: true }); }
+    else if (this.textCover > 1.5 && onFrameNow && this.edgeGrace <= 0 && !['hide', 'hidden', 'peek', 'emerge'].includes(this.act)) { this.textCover = 0; this.goalS = null; this.pendingEdge = null; this.plan = null; this.start('hide', 2.5, { leave: true }); }
     this.updateParams(dt, env);
     this.push();
     for (const k of [this.head.x, this.head.y]) if (!Number.isFinite(k)) { this.stat.nan++; this.descend(env); }
