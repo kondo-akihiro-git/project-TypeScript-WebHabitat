@@ -1,0 +1,12 @@
+# AIエージェント共通ルール
+どの PC(macOS / Ubuntu)・どの AI エージェントでも、ここから続きを始められるようにするためのルールです。
+
+1. 最初に [docs/HANDOFF.md](docs/HANDOFF.md)(現状・日付ごとの記録・次にやること)を読み、次に [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) を読む。
+2. 進捗は GitHub のイシューで管理する。`gh issue list -R kondo-akihiro-git/project-TypeScript-WebHabitat` で未完了を確認し、作業はイシュー単位で行う。
+3. 流れ: イシュー → ブランチ(`種類/番号-内容` 例: `fix/2-stable-ci`)→ PR(本文に `Closes #番号`)→ レビュー担当エージェントのレビューを PR にコメント → CI 成功 → main へマージ。main へ直接 push しない。
+4. 変更後は `npm test` と固定ページの画面検証(docs/DEVELOPMENT.md)を実行し、結果を PR に書く。
+5. 秘密情報(APIキー・トークン・Stripe キー)をコミット・出力しない。持ち主のアカウントが必要な作業(支払い・ログイン・ストア提出)は AI が行わず、[docs/RELEASE.md](docs/RELEASE.md) に手順として残す。
+6. 別プロジェクト(project-Astro-KanjiWarikan)のリポジトリ・Cloudflare 資源・シークレットには触れない([docs/SAFETY.md](docs/SAFETY.md))。
+7. ページの入力内容・本文を外部へ送らない。遠隔コードを読み込まない。クリックや入力を邪魔しない。
+8. 説明・報告は日本語で書く(コード・コマンド・固有名詞は除く)。不明な情報を捏造しない。
+9. 実装を変えたら関連 docs と README を更新し、作業の最後に docs/HANDOFF.md の「日付ごとの記録」「次にやること」を更新する。
