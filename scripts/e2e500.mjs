@@ -7,7 +7,7 @@
 //  - text layer front/behind and feeding run without errors; frame time
 import { createRequire } from 'node:module'; import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync, appendFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'; import os from 'node:os'; import path from 'node:path';
-const require = createRequire('/Users/aki/開発中/kanji-warikan/package.json'); // read-only reuse of an installed playwright-core
+const require = createRequire(import.meta.url);
 const { chromium } = require('playwright-core');
 
 const [, , which = 'chromium', concA = '6', limA = '9999', offA = '0'] = process.argv;

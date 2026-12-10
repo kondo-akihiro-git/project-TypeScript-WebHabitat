@@ -1,7 +1,7 @@
 // Store build, real user path: install -> welcome popup -> "this site" permission is simulated by granting via test manifest copy only for content script matching;
 // checks popup controls (free locks, paid unlock), size/colour/text layer propagate live, feeding through the background (same path as context menu / shortcut).
 import { createRequire } from 'node:module'; import { cpSync, readFileSync, writeFileSync, mkdtempSync } from 'node:fs'; import os from 'node:os'; import path from 'node:path';
-const require = createRequire('/Users/aki/開発中/kanji-warikan/package.json'); const { chromium } = require('playwright-core');
+const require = createRequire(import.meta.url);
 const tmp = mkdtempSync(path.join(os.tmpdir(), 'whx-')); const ext = path.join(tmp, 'ext'); cpSync('extension', ext, { recursive: true });
 const m = JSON.parse(readFileSync(ext + '/manifest.json', 'utf8')); m.host_permissions = ['<all_urls>']; writeFileSync(ext + '/manifest.json', JSON.stringify(m)); // pre-grant so permissions.request needs no dialog
 const ctx = await chromium.launchPersistentContext(path.join(tmp, 'p'), { channel: 'chromium', headless: true, viewport: { width: 1100, height: 800 }, args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`] });

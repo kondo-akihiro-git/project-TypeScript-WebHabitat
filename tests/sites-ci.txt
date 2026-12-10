@@ -1,0 +1,8 @@
+example.com
+en.wikipedia.org/wiki/Caterpillar
+ja.wikipedia.org/wiki/チョウ
+news.ycombinator.com
+github.com/microsoft/vscode
+developer.mozilla.org/en-US/docs/Web/JavaScript
+qiita.com
+note.com

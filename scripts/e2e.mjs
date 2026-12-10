@@ -1,6 +1,6 @@
 // Real-Chromium end-to-end: loads the built extension (test manifest adds <all_urls> content script) and visits many sites.
 import { createRequire } from 'node:module'; import { cpSync, rmSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'; import os from 'node:os'; import path from 'node:path';
-const require = createRequire('/Users/aki/開発中/kanji-warikan/package.json'); // reuse an already-installed playwright-core (read-only)
+const require = createRequire(import.meta.url);
 const { chromium } = require('playwright-core');
 const tmp = path.join(os.tmpdir(), 'wh-e2e'); rmSync(tmp, { recursive: true, force: true }); mkdirSync(tmp, { recursive: true });
 const ext = path.join(tmp, 'ext'); cpSync('extension', ext, { recursive: true });

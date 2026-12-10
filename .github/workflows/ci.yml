@@ -1,0 +1,36 @@
+name: ci
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run zip
+      - uses: actions/upload-artifact@v4
+        with: { name: web-habitat-zip, path: release/web-habitat.zip }
+  e2e-smoke:
+    # real browser on a handful of live sites (desktop + phone emulation); the full 600-site run is done locally (scripts/e2e500.mjs)
+    runs-on: ubuntu-latest
+    needs: unit
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - run: npx playwright-core install --with-deps chromium
+      - run: node scripts/build.mjs
+      - run: SITES=tests/sites-ci.txt node scripts/e2e500.mjs chromium 4
+      - run: SITES=tests/sites-ci.txt node scripts/e2e500.mjs mobile 4
+      - name: summary (fails the job if any site failed)
+        run: node scripts/report.mjs tests/results/chromium.jsonl tests/results/mobile.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: e2e-results, path: tests/results }
