@@ -4,7 +4,7 @@ export const N = 10;                    // segments, head = 0
 export const GAP = 0.33;                // hide/peek stagger
 export const K = 1 + (N - 1) * GAP;
 export const U_PEEK = ((N - 1) * GAP + 0.03) / K;
-export const SCALE = 0.8;
+export const SCALE = 1.0;
 export const RAD = [11.5, 10.2, 9.8, 10.4, 10.9, 11.1, 10.7, 9.9, 8.7, 7.2];
 const G = 1000;
 
@@ -156,7 +156,7 @@ export class Creature {
 
   private startWalk(env: Env) {
     if (this.surf && this.surf.edge === 0 && this.surf.p.w < 40) { this.start('idle', 3); return; }
-    this.start('walk', 40, { dist: rr(env.rnd, 50, 320), top: rr(env.rnd, 24, 38) });
+    this.start('walk', 40, { dist: rr(env.rnd, 60, 320), top: rr(env.rnd, 30, 46) });
   }
 
   private flip() {
@@ -297,7 +297,7 @@ export class Creature {
         if (this.actT >= this.actDur) this.choose(env);
     }
     if (this.act !== 'walk' && this.act !== 'air') this.walkAmt += (0 - this.walkAmt) * Math.min(1, dt * 3);
-    else this.walkAmt += ((this.act === 'walk' ? Math.min(1, this.sp / 18) : 0) - this.walkAmt) * Math.min(1, dt * 4);
+    else this.walkAmt += ((this.act === 'walk' ? Math.min(1, this.sp / 14) : 0) - this.walkAmt) * Math.min(1, dt * 4);
 
     if (this.act === 'peek' || this.act === 'emerge' || this.act === 'hide' || this.act === 'hidden') this.occluder = this.surf?.p ?? this.occluder;
     else if (this.act !== 'retreat') { if (this.u < 0.001) this.occluder = this.act === 'air' ? null : this.occluder; }
@@ -361,7 +361,7 @@ export class Creature {
     this.stretch = k(this.stretch, this.stretchT, 2.2);
     this.headLift = k(this.headLift, this.headLiftT, 2.6);
     this.breath = Math.sin(this.t * (this.act === 'sleep' ? 1.1 : this.act === 'curl' ? 1.6 : 2.3));
-    this.phase += this.sp * dt * 0.16;
+    this.phase += (0.9 + this.sp * 0.02) * dt * (this.walkAmt > 0.05 ? 1 : 0);
     // blink
     this.blinkIn -= dt; if (this.blinkIn <= 0 && this.act !== 'sleep') { this.blinkT = 0.18; this.blinkIn = rr(env.rnd, 2, 7); }
     if (this.blinkT > 0) this.blinkT -= dt;

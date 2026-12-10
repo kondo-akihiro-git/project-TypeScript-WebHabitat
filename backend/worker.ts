@@ -59,7 +59,7 @@ export default {
     if (url.pathname === '/checkout/create') {
       const p = new URLSearchParams({
         mode: 'payment', 'line_items[0][quantity]': '1', 'line_items[0][price_data][currency]': 'jpy',
-        'line_items[0][price_data][unit_amount]': env.PRICE_JPY || '780', 'line_items[0][price_data][product_data][name]': 'Web Habitat 有料版（買い切り）',
+        'line_items[0][price_data][unit_amount]': env.PRICE_JPY || '480', 'line_items[0][price_data][product_data][name]': 'Web Habitat 有料版（買い切り）',
         success_url: `${env.SITE_URL}/success.html?session_id={CHECKOUT_SESSION_ID}`, cancel_url: `${env.SITE_URL}/`,
       });
       const s = await stripe(env, '/checkout/sessions', p);
