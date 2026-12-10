@@ -45,7 +45,7 @@ export class Creature {
   ant = [{ a: 0, v: 0 }, { a: 0, v: 0 }];
   // test/diagnostic counters
   stat = { jumps: 0, respawns: 0, blockedTurns: 0, nan: 0, why: '', turns: 0 };
-  textCover = 0; coverLong = 0; edgeGrace = 0;   // seconds left in which a text-only page lets it stay at the window edge a while   // seconds the body has been lying over text while not walking
+  textCover = 0; coverLong = 0; edgeGrace = 0; frameT = 0; preferDescend = false;   // seconds left in which a text-only page lets it stay at the window edge a while   // seconds the body has been lying over text while not walking
 
   constructor(sp: SpeciesDef, scale: number, id: number, rnd: () => number) {
     this.sp = sp; this.id = id; this.seed = Math.floor(rnd() * 1e9);
@@ -231,6 +231,14 @@ export class Creature {
     if (c.extraAnims) cand.push(['inspect', 0.8 * (w.inspect || 1) * rest], ['stretch', 0.4 * rest]);
     if (this.canHideOn(p, env)) cand.push(['hide', (onFrame ? 1.4 : 0.8) * (w.hide || 1) * rest]);
     if (onFrame) cand.push(['leave', edges.length ? 1.2 : 2.5]);
+    // along the top of the window with page content below: let itself down on a thread, back into the page
+    const atTop = onFrame && this.head.y < env.view.y + this.R * 3;
+    if (atTop && this.landingBelow(this.head.x, this.head.y, env)) cand.push(['lower', edges.length ? 3 : 9]);
+    // the window edge is a place to pass by and hide at, not to live on: after a while, go back into the page
+    if (onFrame && this.frameT > 12 && this.edgeGrace <= 0) {
+      if (atTop && this.landingBelow(this.head.x, this.head.y, env)) { this.frameT = 0; this.letGo(); return; }
+      if (env.plats.some(q => q.kind !== 'frame' && q.y > env.view.y + 30 && q.y < env.view.y + env.view.h - 20)) { this.frameT = 0; this.preferDescend = true; this.start('hide', 2.5, { leave: true }); return; }
+    }
     if (!onFrame && env.frame) cand.push(['toEdge', overText ? 2 : 0.45]);
     let tot = 0; const ws = cand.map(([a, wt]) => { const x = a === this.act ? wt * 0.2 : wt; tot += x; return x; });
     let r = rnd() * tot, pick = 'idle';
@@ -244,6 +252,7 @@ export class Creature {
       case 'sleep': this.start('sleep', this.dur('sleep', rnd)); break;
       case 'hide': this.start('hide', 3.8); break;
       case 'leave': this.start('hide', 3.8, { leave: true }); break;
+      case 'lower': this.goalS = null; this.pendingEdge = null; this.plan = null; this.letGo(); break;
       case 'toEdge': {
         // a longer trip: make its way to somewhere it can let itself down to the bottom of the window
         const fr = env.frame!;
@@ -476,7 +485,7 @@ export class Creature {
         break;
       }
       case 'fade': { this.speed = 0; this.alpha = Math.max(0, 1 - this.actT / this.actDur); if (this.actT >= this.actDur) { this.alpha = 0; this.start('wait', rr(rnd, 1, 3)); } break; }
-      case 'wait': if (this.actT >= this.actDur && !((env.frame && rnd() < 0.4 && this.enterFromEdge(env)) || this.descend(env) || this.enterFromEdge(env) || this.enterFromEdge(env, true))) { this.actT = 0; this.actDur = 1.5; } break;   // a page that is text from edge to edge: just peek in at the window edge
+      case 'wait': if (this.actT >= this.actDur && !((env.frame && !this.preferDescend && rnd() < 0.4 && this.enterFromEdge(env)) || this.descend(env) || this.enterFromEdge(env) || this.enterFromEdge(env, true))) { this.actT = 0; this.actDur = 1.5; } break;   // a page that is text from edge to edge: just peek in at the window edge
       case 'look': case 'inspect': case 'stretch': default: {
         this.speed *= 0.85;
         if (this.act === 'stretch') { const f = this.actT / this.actDur; this.stretchT = f < 0.55 ? 0.18 : 0; this.headLiftT = f < 0.55 ? 0.4 : 0; }
@@ -499,6 +508,7 @@ export class Creature {
     const coveringNow = !tuckedBehind && this.mode !== 'drop' && this.act !== 'wait' && this.coversText(env);
     // sitting still on text counts double: a cat may stroll across the page, but should not settle on it
     this.edgeGrace = Math.max(0, this.edgeGrace - dt);
+    if (this.surf?.p.kind === 'frame' && this.mode === 'surface') this.frameT += dt; else if (this.mode === 'surface') { this.frameT = Math.max(0, this.frameT - dt); this.preferDescend = false; }
     const still = ['idle', 'look', 'sleep', 'curl', 'inspect', 'eat', 'stretch', 'turn'].includes(this.act);
     this.coverLong = coveringNow ? this.coverLong + dt * (still ? 2 : 1) : Math.max(0, this.coverLong - dt * 0.5);
     if (this.coverLong > 4.5 && this.mode === 'surface' && this.surf && !['hide', 'hidden', 'peek', 'emerge', 'fade'].includes(this.act)) { this.coverLong = 0; this.goalS = null; this.pendingEdge = null; this.plan = null; if (this.surf.p.kind === 'frame') this.start('hide', 2.5, { leave: true }); else if (this.head.ny < -0.5 || !this.landingBelow(this.head.x, this.head.y, env)) this.start('fade', 1.2); else this.letGo(); }
