@@ -78,6 +78,7 @@ async function check(url) {
     for (let i = 0; i < 16; i++) { st = await stats(pg); if (st && st.cs[0] && st.cs[0].alpha > 0.5 && st.cs[0].mode === 'surface') break; await sleep(500); }
     const info = await pg.evaluate(() => ({ ct: document.contentType, vis: document.visibilityState, title: document.title.slice(0, 60), final: location.href.slice(0, 100), h: document.documentElement.scrollHeight })).catch(() => null);
     r.final = info?.final; r.title = info?.title;
+    if (process.env.CPU_SLOW && !IOS) { const cd = await ctx.newCDPSession(pg); await cd.send('Emulation.setCPUThrottlingRate', { rate: +process.env.CPU_SLOW }); }
     if (!info || info.ct !== 'text/html') { r.unreachable = 'not html: ' + info?.ct; return r; }
     if (!st) {
       // top-level navigated during load (redirect/challenge page) – give it one more chance
@@ -129,7 +130,8 @@ async function check(url) {
         // same rule as on load: if nothing in view is fit to stand on, waiting off-screen is the right thing to do
         await post(pg, { whTest: 'dump' }); await sleep(300);
         const cand = await pg.evaluate(() => { const d = JSON.parse(document.querySelector('wh-habitat').dataset.whDump); const v = d.view; return d.plats.filter(p => p.kind !== 'frame' && p.y > v.y + 30 && p.y < v.y + v.h - 20 && p.w >= 45 && p.x < v.x + v.w && p.x + p.w > v.x).length; }).catch(() => -1);
-        if (cand === 0) r.notes.push('nothing to stand on after scroll (creature waits)'); else P(false, `did not come back into view after scrolling (cand=${cand})`);
+        const cs2 = (await stats(pg))?.cs[0];
+        if (cand === 0) r.notes.push('nothing to stand on after scroll (creature waits)'); else P(false, `did not come back into view after scrolling (cand=${cand} act=${cs2?.act} mode=${cs2?.mode} y=${cs2?.y} alpha=${cs2?.alpha} vis=${await pg.evaluate(() => document.visibilityState).catch(() => '?')})`);
       }
       r.scrolled = true;
     }
