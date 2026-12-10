@@ -105,7 +105,7 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
     const dt = (now - last) / 1000; last = now; acc += dt;
     const calm = creatures.every(c => c.act === 'sleep' || c.act === 'hidden' || c.act === 'curl' || c.act === 'wait');
     if (acc < (calm ? 1 / 12 : 1 / 30)) return;
-    const step = Math.min(acc, 0.1); acc = 0;
+    const real = Math.min(acc, 1), step = Math.min(acc, 0.1); acc = 0;   // real = wall-clock time since the last processed frame
     const t0 = performance.now();
     try {
       // clear only what was drawn last frame
@@ -121,7 +121,7 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
         c.update(reduced ? step * 0.5 : step, e);
         const h = c.head;
         const on = h.x > v.x - 40 && h.x < v.x + v.w + 40 && h.y > v.y - 60 && h.y < v.y + v.h + 60;
-        if (!on && c.act !== 'drop' && c.act !== 'wait') { c.offscreen += step; if (c.offscreen > 3) { c.offscreen = 0; c.descend(e) || c.start('wait', 1.2); } } else c.offscreen = 0;
+        if (!on && c.act !== 'drop' && c.act !== 'wait') { c.offscreen += real; if (c.offscreen > 1.5) { c.offscreen = 0; c.descend(e) || c.start('wait', 1.2); } } else c.offscreen = 0;
         if (!on && c.act !== 'drop') continue;
         const segs = layout(c);
         if (__TEST__) logicMs += performance.now() - tl;
@@ -250,7 +250,7 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
           onReal = !!p.el && p.el.isConnected && (ix < 0 || iy < 0 || ix > innerWidth || iy > innerHeight ? true :
             document.elementsFromPoint(ix, iy).some(el => el === p.el || p.el!.contains(el) || el.contains(p.el!)));
         }
-        return { act: c.act, mode: c.mode, x: Math.round(c.head.x - v.x), y: Math.round(c.head.y - v.y), alpha: +c.alpha.toFixed(2), onReal, kind: c.surf?.p.kind, stat: c.stat, u: +c.u.toFixed(2), layer: c.occluder ? c.occluder.kind : null, canvas: (c as any).canvas, segs: d0(c), blockedBy: avoid.find(a => c.head.x + c.head.nx * c.R > a.x && c.head.x + c.head.nx * c.R < a.x + a.w && c.head.y + c.head.ny * c.R > a.y && c.head.y + c.head.ny * c.R < a.y + a.h) ?? null, avoidWhy: (avoid as any).why };
+        return { act: c.act, mode: c.mode, off: +c.offscreen.toFixed(1), x: Math.round(c.head.x - v.x), y: Math.round(c.head.y - v.y), alpha: +c.alpha.toFixed(2), onReal, kind: c.surf?.p.kind, stat: c.stat, u: +c.u.toFixed(2), layer: c.occluder ? c.occluder.kind : null, canvas: (c as any).canvas, segs: d0(c), blockedBy: avoid.find(a => c.head.x + c.head.nx * c.R > a.x && c.head.x + c.head.nx * c.R < a.x + a.w && c.head.y + c.head.ny * c.R > a.y && c.head.y + c.head.ny * c.R < a.y + a.h) ?? null, avoidWhy: (avoid as any).why };
       });
       const ft = [...frameTimes].sort((a, b) => a - b), lt = [...logicTimes].sort((a, b) => a - b);
       front.host.dataset.whStats = JSON.stringify({ n: creatures.length, plats: plats.length, edges: [...graph.values()].reduce((a, b) => a + b.length, 0), avoid: avoid.length, scanMs: Math.round(scanMs), fp50: ft[ft.length >> 1] ?? 0, fp95: ft[Math.floor(ft.length * 0.95)] ?? 0, lp95: lt[Math.floor(lt.length * 0.95)] ?? 0, errors, errs: W.__whErrors ?? [], cs, food: food ? { landed: !!food.landed, left: food.left } : null, profile: profile.id });

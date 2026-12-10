@@ -131,7 +131,7 @@ async function check(url) {
         await post(pg, { whTest: 'dump' }); await sleep(300);
         const cand = await pg.evaluate(() => { const d = JSON.parse(document.querySelector('wh-habitat').dataset.whDump); const v = d.view; return d.plats.filter(p => p.kind !== 'frame' && p.y > v.y + 30 && p.y < v.y + v.h - 20 && p.w >= 45 && p.x < v.x + v.w && p.x + p.w > v.x).length; }).catch(() => -1);
         const cs2 = (await stats(pg))?.cs[0];
-        if (cand === 0) r.notes.push('nothing to stand on after scroll (creature waits)'); else P(false, `did not come back into view after scrolling (cand=${cand} act=${cs2?.act} mode=${cs2?.mode} y=${cs2?.y} alpha=${cs2?.alpha} vis=${await pg.evaluate(() => document.visibilityState).catch(() => '?')})`);
+        if (cand === 0) r.notes.push('nothing to stand on after scroll (creature waits)'); else P(false, `did not come back into view after scrolling (cand=${cand} act=${cs2?.act} mode=${cs2?.mode} y=${cs2?.y} alpha=${cs2?.alpha} off=${cs2?.off} vis=${await pg.evaluate(() => document.visibilityState).catch(() => '?')})`);
       }
       r.scrolled = true;
     }
