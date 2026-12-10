@@ -1,14 +1,14 @@
 {
   "manifest_version": 3,
   "name": "Web Habitat",
-  "version": "0.1.0",
-  "description": "ウェブページの中に、小さな芋虫が住み始めます。ページ内容の収集・送信は一切行いません。",
-  
-  "minimum_chrome_version": "137",
+  "version": "0.2.0",
+  "description": "いつものウェブページに、小さないもむしが住み始めます。ページ内容の収集・送信はしません。",
+  "minimum_chrome_version": "120",
   "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
   "action": { "default_popup": "dist/popup.html", "default_title": "Web Habitat" },
   "background": { "service_worker": "dist/background.js" },
-  "permissions": ["storage", "activeTab", "scripting", "alarms"],
+  "permissions": ["storage", "activeTab", "scripting", "alarms", "contextMenus"],
   "optional_host_permissions": ["<all_urls>"],
-  "host_permissions": ["https://api.web-habitat.example/*"]
+  "host_permissions": ["https://api.web-habitat.example/*"],
+  "commands": { "feed": { "suggested_key": { "default": "Alt+Shift+F" }, "description": "いもむしにえさをあげる" } }
 }

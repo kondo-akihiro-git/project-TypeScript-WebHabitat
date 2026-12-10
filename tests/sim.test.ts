@@ -1,0 +1,87 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Creature, type Env } from '../src/creature/creature';
+import { buildGraph } from '../src/world/graph';
+import { perimPoint, perim, remapS } from '../src/world/geom';
+import { CATERPILLAR } from '../src/species/caterpillar';
+import { PAID_CAPS, FREE_CAPS, type Platform } from '../src/shared/types';
+
+const P = (id: number, x: number, y: number, w: number, h: number, kind: any = 'box', solid = true): Platform => ({ id, x, y, w, h, kind, solid, backOK: kind === 'text', el: null });
+function world(caps = PAID_CAPS): Env {
+  const plats = [P(1, 40, 60, 500, 140), P(2, 40, 212, 500, 140), P(3, 40, 364, 500, 140), P(4, 70, 90, 300, 40, 'text', false), P(5, 600, 120, 200, 300, 'media'), P(6, 70, 600, 380, 120)];
+  const avoid = [{ x: 90, y: 250, w: 200, h: 40 }];
+  return { plats, byId: new Map(plats.map(p => [p.id, p])), graph: buildGraph(plats, avoid, 33), avoid, docW: 900, docH: 900, view: { x: 0, y: 0, w: 900, h: 900 }, mouse: null, caps, weights: { hide: 1, sleep: 1, inspect: 1, walk: 1 }, claimed: new Set(), rnd: Math.random, textLayer: 'behind', food: null, resizing: false };
+}
+
+test('perimeter geometry: points lie on the boundary with outward normals; remap keeps relative place', () => {
+  const p = P(1, 10, 20, 100, 50);
+  for (let s = 0; s < perim(p); s += 3) {
+    const q = perimPoint(p, s, 0.001);
+    const onX = Math.abs(q.x - p.x) < 1e-6 || Math.abs(q.x - p.x - p.w) < 1e-6, onY = Math.abs(q.y - p.y) < 1e-6 || Math.abs(q.y - p.y - p.h) < 1e-6;
+    assert.ok(onX || onY, `s=${s}`);
+    assert.ok(Math.abs(Math.hypot(q.nx, q.ny) - 1) < 1e-6);
+  }
+  assert.equal(Math.round(remapS(p, P(1, 0, 0, 200, 100), 50)), 100);          // halfway along the top stays halfway
+  assert.equal(Math.round(remapS(p, P(1, 0, 0, 200, 100), 125)), 250);         // halfway down the right side
+});
+
+test('graph: stacked cards are bridged, the floating card is reachable by a drop', () => {
+  const e = world();
+  assert.ok(e.graph.get(1)!.some(x => x.type === 'bridge' && x.to.id === 2));
+  assert.ok(e.graph.get(2)!.some(x => x.type === 'bridge' && x.to.id === 1));
+  assert.ok([...e.graph.values()].flat().some(x => x.type === 'drop' && x.to.id === 6));
+});
+
+for (const caps of [PAID_CAPS, FREE_CAPS]) test(`30 simulated minutes: always on real surfaces, never in avoid zones (${caps.paid ? 'paid' : 'free'})`, () => {
+  const e = world(caps); const c = new Creature(CATERPILLAR, 1, 1, Math.random);
+  assert.ok(c.descend(e));
+  const acts = new Set<string>(); let crossed = 0;
+  for (let i = 0; i < 30 * 60 * 30; i++) {
+    c.update(1 / 30, e); acts.add(c.act); if (c.act === 'cross') crossed++;
+    const h = c.head;
+    assert.ok(Number.isFinite(h.x) && Number.isFinite(h.y), 'NaN in ' + c.act);
+    assert.ok(h.x > -5 && h.x < e.docW + 5 && h.y < e.docH + 50, `escaped ${h.x},${h.y} in ${c.act}`);
+    if (c.mode === 'surface') {
+      const q = perimPoint(c.surf!.p, c.surf!.s, c.R);
+      assert.ok(Math.hypot(q.x - h.x, q.y - h.y) < 0.01, 'head detached from its surface');
+      const cx = h.x + h.nx * c.R, cy = h.y + h.ny * c.R;
+      assert.ok(!e.avoid.some(a => cx > a.x && cx < a.x + a.w && cy > a.y && cy < a.y + a.h), 'crawled into an input');
+    }
+    if (c.act === 'wait' && c.actT > 2) c.descend(e);
+  }
+  assert.equal(c.stat.nan, 0);
+  assert.ok(crossed > 0, 'never moved between elements');
+  for (const a of ['walk', 'idle', 'curl', 'sleep']) assert.ok(acts.has(a), 'never ' + a);
+  if (caps.paid) assert.ok(acts.has('hide') && acts.has('peek'), 'never hid'); else assert.ok(!acts.has('hide') && !acts.has('inspect'));
+});
+
+test('food: the creature finds a way to the food and eats it', () => {
+  const e = world(); const c = new Creature(CATERPILLAR, 1, 1, Math.random); c.descend(e);
+  for (let i = 0; i < 30 * 5; i++) c.update(1 / 30, e);
+  e.food = { x: 300, y: 364, vy: 0, landed: { p: e.byId.get(3)!, s: 260 }, left: 1, born: 0, id: 1 };
+  let ate = false;
+  for (let i = 0; i < 30 * 240 && !ate; i++) { c.update(1 / 30, e); if (c.act === 'eat') ate = true; }
+  assert.ok(ate, 'did not reach the food in 4 minutes');
+});
+
+test('resize: the creature stays at the same relative place on its element', () => {
+  const e = world(); const c = new Creature(CATERPILLAR, 1, 1, Math.random);
+  c.placeOn(e.byId.get(1)!, 250, 1); c.start('idle', 99);
+  const prev = new Map([[1, { x: 40, y: 60, w: 500, h: 140 }]]);
+  e.plats[0] = { ...e.plats[0], x: 20, y: 80, w: 250, h: 200 }; e.byId.set(1, e.plats[0]);
+  c.rebind(e, prev);
+  assert.equal(Math.round(c.surf!.s), 125);
+  assert.ok(Math.abs(c.head.x - (20 + 125)) < 0.01 && Math.abs(c.head.y - 80) < 0.01);
+  const pts = c.path.slice(0, 20);
+  for (let i = 1; i < pts.length; i++) assert.ok(Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y) < 5, 'trail not rebuilt smoothly');
+});
+
+test('turning right after a resize does not jump (trail keeps per-point positions)', () => {
+  const e = world(); const c = new Creature(CATERPILLAR, 1, 1, Math.random);
+  c.placeOn(e.byId.get(1)!, 250, 1); c.start('idle', 0.01);
+  const prev = new Map([[1, { x: 40, y: 60, w: 500, h: 140 }]]);
+  e.plats[0] = { ...e.plats[0], w: 420 }; e.byId.set(1, e.plats[0]); c.rebind(e, prev);
+  c.start('turn', 1.6); c.goalS = null;
+  for (let i = 0; i < 60; i++) c.update(1 / 30, e);
+  assert.equal(c.stat.jumps, 0, c.stat.why);
+});

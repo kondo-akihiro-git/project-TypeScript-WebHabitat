@@ -1,19 +1,37 @@
 export interface Rect { x: number; y: number; w: number; h: number }
-export type Kind = 'heading' | 'card' | 'image' | 'button' | 'text' | 'section' | 'title';
-export interface Platform extends Rect { id: number; kind: Kind; solid: boolean }
+export type Kind = 'box' | 'text' | 'media' | 'button';
+/** A surface the creature can grip: something visible (border, background, image, or a block of text). Document coords. */
+export interface Platform extends Rect {
+  id: number; kind: Kind;
+  solid: boolean;    // opaque: the creature can hide behind it
+  backOK: boolean;   // text only: nothing opaque between it and the page canvas, so "behind text" can be drawn exactly
+  el: Element | null;
+}
+export interface Pt { x: number; y: number; nx: number; ny: number }
 
+export type Size = 's' | 'm' | 'l';
+export type TextLayer = 'front' | 'behind';
 export interface Settings {
-  enabled: boolean;          // global on/off
-  all: boolean;              // show on all sites (needs <all_urls> permission)
-  sites: string[];           // origin match patterns the user enabled, e.g. https://example.com/*
-  disabledHosts: string[];   // hostnames the user hid the creature on
-  character: 'caterpillar';
+  enabled: boolean;
+  all: boolean;
+  sites: string[];
+  disabledHosts: string[];
+  species: string;
+  palette: string;
+  size: Size;
+  textLayer: TextLayer;
   seenIntro: boolean;
 }
 export const DEFAULT_SETTINGS: Settings = {
-  enabled: true, all: false, sites: [], disabledHosts: [], character: 'caterpillar', seenIntro: false,
+  enabled: true, all: false, sites: [], disabledHosts: [], species: 'caterpillar', palette: 'matcha', size: 'm', textLayer: 'front', seenIntro: false,
 };
+export const SIZE_SCALE: Record<Size, number> = { s: 0.75, m: 1, l: 1.35 };
 
-export interface Caps { paid: boolean; hide: boolean; extraAnims: boolean; profiles: boolean; multi: boolean }
-export const FREE_CAPS: Caps = { paid: false, hide: false, extraAnims: false, profiles: false, multi: false };
-export const PAID_CAPS: Caps = { paid: true, hide: true, extraAnims: true, profiles: true, multi: true };
+export interface Caps { paid: boolean; hide: boolean; extraAnims: boolean; profiles: boolean; multi: boolean; customize: boolean }
+export const FREE_CAPS: Caps = { paid: false, hide: false, extraAnims: false, profiles: false, multi: false, customize: false };
+export const PAID_CAPS: Caps = { paid: true, hide: true, extraAnims: true, profiles: true, multi: true, customize: true };
+
+/** Settings the creature actually uses after applying the free/paid gate. */
+export function effective(s: Settings, c: Caps): Settings {
+  return c.customize ? s : { ...s, palette: 'matcha', size: 'm', textLayer: 'front' };
+}

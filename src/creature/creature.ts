@@ -1,146 +1,195 @@
-import type { Platform, Rect, Caps } from '../shared/types';
+import type { Platform, Rect, Caps, Pt, TextLayer } from '../shared/types';
+import type { SpeciesDef } from '../species/types';
+import { perim, perimPoint, wrap, remapS } from '../world/geom';
+import { route, type Graph, type Edge } from '../world/graph';
 
-export const N = 10;                    // segments, head = 0
-export const GAP = 0.33;                // hide/peek stagger
-export const K = 1 + (N - 1) * GAP;
-export const U_PEEK = ((N - 1) * GAP + 0.03) / K;
-export const SCALE = 1.0;
-export const RAD = [11.5, 10.2, 9.8, 10.4, 10.9, 11.1, 10.7, 9.9, 8.7, 7.2];
-const G = 1000;
-
-export interface Surf { p: Platform; edge: 0 | 1 | 2; s: number }
-export interface Pt { x: number; y: number; nx: number; ny: number; l: number; sf: Surf | null }
+export interface PathPt extends Pt { l: number; pid: number; s: number }
+export interface Food { x: number; y: number; vy: number; landed: { p: Platform; s: number } | null; left: number; born: number; id: number }
 export interface Env {
-  plats: Platform[]; avoid: Rect[]; docW: number; docH: number;
-  view: Rect; mouse: { x: number; y: number; speed: number } | null;
+  plats: Platform[]; byId: Map<number, Platform>; graph: Graph; avoid: Rect[];
+  docW: number; docH: number; view: Rect;
+  mouse: { x: number; y: number; speed: number } | null;
   caps: Caps; weights: Record<string, number>; claimed: Set<number>; rnd: () => number;
+  textLayer: TextLayer; food: Food | null; resizing: boolean;
 }
 
-const rr = (rnd: () => number, a: number, b: number) => a + (b - a) * rnd();
+export const GAP = 0.33;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const ease = (t: number) => t * t * (3 - 2 * t);
+const rr = (rnd: () => number, a: number, b: number) => a + (b - a) * rnd();
 
-type Act = 'idle' | 'look' | 'inspect' | 'stretch' | 'curl' | 'sleep' | 'walk' | 'turn' | 'hide' | 'hidden' | 'peek' | 'emerge' | 'air' | 'startled' | 'retreat';
+export type Act = 'idle' | 'look' | 'inspect' | 'stretch' | 'curl' | 'sleep' | 'walk' | 'turn' | 'cross' | 'drop'
+  | 'hide' | 'hidden' | 'peek' | 'emerge' | 'startled' | 'eat' | 'wait';
 
 export class Creature {
-  id: number; seed: number; hue: number;
-  surf: Surf | null = null;
-  air: { vx: number; vy: number } | null = null;
-  head = { x: 0, y: 0, nx: 0, ny: -1 };
-  dir: 1 | -1 = 1; sp = 0;
-  path: Pt[] = []; total = 0;
-  act: Act = 'idle'; actT = 0; actDur = 3; prev: Act = 'idle'; data: any = {};
-  t = 0; alpha = 0; lastStartled = -99;
-  // animation params (smoothed)
+  readonly sp: SpeciesDef; scale: number; N: number; R: number; spacing: number; bodyLen: number;
+  id: number; seed: number;
+  mode: 'surface' | 'bridge' | 'drop' = 'surface';
+  surf: { p: Platform; s: number } | null = null;
+  dir: 1 | -1 = 1;
+  bridge: { a: Pt; b: Pt; len: number; t: number; to: Platform; ts: number } | null = null;
+  fall: { vy: number; ax: number; ay: number } | null = null;
+  silk: { x: number; y: number; a: number } | null = null;
+  head: Pt = { x: 0, y: 0, nx: 0, ny: -1 };
+  path: PathPt[] = []; total = 0;
+  speed = 0; phase = 0; walkAmt = 0;
+  act: Act = 'wait'; actT = 0; actDur = 1; prev: Act = 'wait'; data: any = {};
+  goalS: number | null = null; pendingEdge: Edge | null = null; plan: Edge[] | null = null; lastPid = -1;
+  t = 0; alpha = 0; offscreen = 0; stuck = 0; lastStartled = -99;
   curl = 0; curlT = 0; stretch = 0; stretchT = 0; headLift = 0; headLiftT = 0;
-  eye = 1; eyeT = 1; blinkIn = 3; blinkT = 0; breath = 0; phase = 0; walkAmt = 0;
-  u = 1; uMode: 'in' | 'out' = 'out'; uT = 1; off = 0;      // hide/peek penetration; retreat offset
+  eye = 1; eyeT = 1; blinkIn = 3; blinkT = 0; eyeOpen = 1; breath = 0; squash = 0; eating = 0;
+  u = 0; uMode: 'in' | 'out' = 'out'; occluder: Platform | null = null;
   look = { x: 0, y: 0 }; lookT = { x: 0, y: 0 }; lookIn = 0;
-  squash = 0;
   ant = [{ a: 0, v: 0 }, { a: 0, v: 0 }];
-  bodyLen = 0;
-  hidden = false;
-  occluder: Platform | null = null;
+  // test/diagnostic counters
+  stat = { jumps: 0, respawns: 0, blockedTurns: 0, nan: 0, why: '' };
 
-  constructor(id: number, rnd: () => number) {
-    this.id = id; this.seed = Math.floor(rnd() * 1e9); this.hue = rr(rnd, -6, 8);
-    this.bodyLen = (N - 1) * 13.2 * SCALE;
+  constructor(sp: SpeciesDef, scale: number, id: number, rnd: () => number) {
+    this.sp = sp; this.id = id; this.seed = Math.floor(rnd() * 1e9);
+    this.N = sp.radii.length; this.scale = scale; this.R = 0; this.spacing = 0; this.bodyLen = 0;
+    this.setScale(scale);
   }
-
-  get spacing() { return 13.2 * SCALE; }
-
-  // ---------- geometry helpers ----------
-  static point(sf: Surf) {
-    const { p, edge, s } = sf;
-    if (edge === 0) return { x: p.x + s, y: p.y, nx: 0, ny: -1 };
-    if (edge === 1) return { x: p.x + p.w, y: p.y + s, nx: 1, ny: 0 };
-    return { x: p.x, y: p.y + s, nx: -1, ny: 0 };
+  setScale(scale: number) {
+    this.scale = scale; this.R = this.sp.radii[0] * scale; this.spacing = this.sp.spacing * scale; this.bodyLen = (this.N - 1) * this.spacing;
+    if (this.mode === 'surface' && this.surf) this.retrail();
   }
-  maxS(sf: Surf) { return sf.edge === 0 ? sf.p.w : Math.min(sf.p.h, 420); }
+  get visible() { return this.alpha > 0.01; }
+  get layerBack() { return false; }
 
-  sample(d: number): Pt {
+  // ---------- path ----------
+  sample(d: number): PathPt {
     const P = this.path;
-    if (!P.length) return { x: this.head.x, y: this.head.y, nx: 0, ny: -1, l: 0, sf: null };
+    if (!P.length) return { ...this.head, l: 0, pid: -1, s: 0 };
     let i = 0;
     while (i < P.length - 1 && d > P[i].l) { d -= P[i].l; i++; }
     const a = P[i], b = P[Math.min(i + 1, P.length - 1)];
     const f = a.l > 0 ? clamp(d / a.l, 0, 1) : 0;
     const nx = a.nx + (b.nx - a.nx) * f, ny = a.ny + (b.ny - a.ny) * f, nl = Math.hypot(nx, ny) || 1;
-    const sf = a.sf && b.sf && a.sf.p === b.sf.p && a.sf.edge === b.sf.edge ? { p: a.sf.p, edge: a.sf.edge, s: a.sf.s + (b.sf.s - a.sf.s) * f } : f < 0.5 ? a.sf : b.sf;
-    return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, nx: nx / nl, ny: ny / nl, l: 0, sf };
+    let s = f < 0.5 ? a.s : b.s, pid = f < 0.5 ? a.pid : b.pid;
+    if (a.pid === b.pid && a.pid >= 0 && Math.abs(a.s - b.s) < 30) s = a.s + (b.s - a.s) * f;
+    return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, nx: nx / nl, ny: ny / nl, l: 0, pid, s };
   }
-
-  private push() {
+  private push(sAt?: number) {
     const h = this.head, P = this.path;
-    const sf = this.surf ? { p: this.surf.p, edge: this.surf.edge, s: this.surf.s } : null;
-    const pt: Pt = { x: h.x, y: h.y, nx: h.nx, ny: h.ny, l: 0, sf };
+    const pid = this.mode === 'surface' && this.surf ? this.surf.p.id : -1, s = sAt ?? this.surf?.s ?? 0;
+    const pt: PathPt = { x: h.x, y: h.y, nx: h.nx, ny: h.ny, l: 0, pid, s };
     if (!P.length) { P.unshift(pt); return; }
     const d = Math.hypot(h.x - P[0].x, h.y - P[0].y);
-    if (d >= 1.5 || !P[0].sf !== !sf) { pt.l = d; this.total += d; P.unshift(pt); }
-    else { const old = P[0]; const nd = P[1] ? Math.hypot(h.x - P[1].x, h.y - P[1].y) : 0; this.total += nd - old.l; Object.assign(old, pt, { l: nd }); }
-    const max = this.bodyLen + 90;
-    while (this.total > max && P.length > 3) { const last = P.pop()!; this.total -= P[P.length - 1].l; void last; }
+    if (d > 3 * this.scale + 40 && this.act !== 'drop') { this.stat.jumps++; this.stat.why = `${this.prev}>${this.act}/${this.mode} d=${d | 0} h=${h.x | 0},${h.y | 0} p0=${P[0].x | 0},${P[0].y | 0} pid=${pid}/${P[0].pid} s=${s | 0}/${P[0].s | 0} rb=${this.lastRebind}`; }
+    if (d >= 1.2) { pt.l = d; this.total += d; P.unshift(pt); }
+    else { const nd = P[1] ? Math.hypot(h.x - P[1].x, h.y - P[1].y) : 0; this.total += nd - P[0].l; Object.assign(P[0], pt, { l: nd }); }
+    const max = this.bodyLen + 60;
+    while (this.total > max && P.length > 3) { P.pop(); this.total -= P[P.length - 1].l; P[P.length - 1].l = 0; }
+  }
+  /** Rebuild the trail behind the head along the current surface (after placement, resize or zoom). */
+  retrail() {
+    if (!this.surf) return;
+    const { p } = this.surf; const Pm = perim(p);
+    this.path = []; this.total = 0;
+    const steps = Math.ceil((this.bodyLen + 40) / 2);
+    for (let i = steps; i >= 0; i--) {
+      const si = wrap(this.surf.s - this.dir * Math.min(i * 2, Pm * 0.9), Pm);
+      const q = perimPoint(p, si, this.R);
+      this.head = { x: q.x, y: q.y, nx: q.nx, ny: q.ny }; this.push(si);
+    }
+    const q = perimPoint(p, this.surf.s, this.R); this.head = { x: q.x, y: q.y, nx: q.nx, ny: q.ny }; this.push();
   }
 
   // ---------- placement ----------
-  placeOn(p: Platform, s: number, edge: 0 | 1 | 2 = 0, dir: 1 | -1 = 1) {
-    this.surf = { p, edge, s }; this.air = null; this.dir = dir; this.sp = 0;
-    const pt = Creature.point(this.surf); Object.assign(this.head, pt);
+  placeOn(p: Platform, s: number, dir: 1 | -1) {
+    this.mode = 'surface'; this.surf = { p, s: wrap(s, perim(p)) }; this.dir = dir; this.bridge = null; this.fall = null; this.retrail();
+  }
+  /** Enter from above the viewport on a silk thread, landing on a visible surface. */
+  descend(env: Env, x?: number): boolean {
+    const v = env.view;
+    const ok = (p: Platform) => p.y > v.y + 30 && p.y < v.y + v.h - 20 && p.w >= this.bodyLen * 0.7 && !env.claimed.has(p.id)
+      && p.x + 8 < v.x + v.w && p.x + p.w - 8 > v.x && !blockedAt(env, p.x + p.w / 2, p.y - this.R);
+    let cands = env.plats.filter(ok);
+    if (x !== undefined) cands = cands.filter(p => x >= p.x + 4 && x <= p.x + p.w - 4);
+    if (!cands.length) return false;
+    // prefer surfaces that connect to others, so it can wander from there
+    const linked = cands.filter(p => env.graph.get(p.id)?.length);
+    if (linked.length) cands = linked;
+    const score = (p: Platform) => env.rnd() / (1 + Math.abs(p.y - (v.y + v.h * 0.45)) / v.h);
+    cands.sort((a, b) => score(b) - score(a));
+    const p = cands[0];
+    const lx = x ?? clamp(p.x + p.w * rr(env.rnd, 0.2, 0.8), Math.max(v.x, p.x) + 10, Math.min(v.x + v.w, p.x + p.w) - 10);
+    const y0 = Math.max(v.y - 20, p.y - 420);
+    this.mode = 'drop'; this.surf = null; this.bridge = null;
+    this.fall = { vy: 20, ax: lx, ay: y0 }; this.silk = { x: lx, y: y0, a: 1 };
+    this.head = { x: lx, y: y0, nx: env.rnd() < 0.5 ? 1 : -1, ny: 0 };
     this.path = []; this.total = 0;
-    // pre-fill trail behind the head along the surface
-    const steps = Math.ceil((this.bodyLen + 60) / 2);
-    for (let i = steps; i >= 0; i--) {
-      const ss = clamp(s - dir * i * 2, 0, this.maxS(this.surf));
-      const q = Creature.point({ p, edge, s: ss });
-      this.head.x = q.x; this.head.y = q.y; this.head.nx = q.nx; this.head.ny = q.ny;
-      this.push();
-    }
-    Object.assign(this.head, pt);
-    this.push();
+    for (let i = 0; i < 40; i++) { this.head.y = y0 - (40 - i) * 2; this.push(); }
+    this.head.y = y0; this.push();
+    this.alpha = 1; this.u = 0; this.occluder = null; this.curl = 0; this.stat.respawns++;
+    this.start('drop', 99);
+    return true;
   }
 
-  rebind(plats: Platform[]) {
-    const byId = new Map(plats.map(p => [p.id, p]));
-    for (const pt of this.path) if (pt.sf) { const np = byId.get(pt.sf.p.id); if (np) pt.sf.p = np; }
-    if (this.surf) {
+  lastRebind = '';
+  rebind(env: Env, prevRects: Map<number, Rect>) {
+    const byId = env.byId;
+    if (this.mode === 'surface' && this.surf) {
       const np = byId.get(this.surf.p.id);
-      if (np) { this.surf.p = np; Object.assign(this.head, Creature.point(this.surf)); }
-      else if (this.act !== 'hidden') this.fall(0);
+      if (!np) { this.letGo(); return; }
+      const old = prevRects.get(np.id) ?? this.surf.p;
+      const moved = Math.abs(old.x - np.x) > 0.5 || Math.abs(old.y - np.y) > 0.5;
+      const resized = Math.abs(old.w - np.w) > 0.5 || Math.abs(old.h - np.h) > 0.5;
+      this.lastRebind = `${this.act} ${resized ? 'R' : moved ? 'M' : '-'}`;
+      if (resized) { this.surf = { p: np, s: remapS(old, np, this.surf.s) }; this.retrail(); }
+      else if (moved) { const dx = np.x - old.x, dy = np.y - old.y; for (const q of this.path) { q.x += dx; q.y += dy; } this.surf.p = np; const q = perimPoint(np, this.surf.s, this.R); this.head = { x: q.x, y: q.y, nx: q.nx, ny: q.ny }; }
+      else this.surf.p = np;
+    } else if (this.mode === 'bridge' && this.bridge) {
+      const np = byId.get(this.bridge.to.id); if (!np) { this.letGo(); return; }
+      // re-aim from where the head is now to the (possibly moved) landing point: no jump on arrival
+      const b = this.bridge, nb = perimPoint(np, b.ts, this.R);
+      b.to = np; b.a = { ...this.head }; b.b = nb; b.len = Math.max(1, Math.hypot(nb.x - this.head.x, nb.y - this.head.y)); b.t = 0;
     }
-    if (this.occluder) this.occluder = byId.get(this.occluder.id) || null;
+    if (this.occluder) this.occluder = byId.get(this.occluder.id) ?? null;
+    if (this.occluder === null && this.u > 0) { this.u = 0; }
+    this.plan = null; this.pendingEdge = null; this.goalS = null;
+  }
+  private letGo() {
+    this.mode = 'drop'; this.surf = null; this.bridge = null;
+    this.fall = { vy: 0, ax: this.head.x, ay: this.head.y }; this.silk = { x: this.head.x, y: this.head.y, a: 1 };
+    this.u = 0; this.occluder = null; this.start('drop', 99);
   }
 
   // ---------- action machine ----------
   start(a: Act, dur: number, data: any = {}) {
     this.prev = this.act; this.act = a; this.actT = 0; this.actDur = dur; this.data = data;
     this.curlT = 0; this.stretchT = 0; this.headLiftT = 0; this.eyeT = 1;
-    switch (a) {
-      case 'curl': this.curlT = 0.78; this.eyeT = 0.35; break;
-      case 'sleep': this.curlT = 0.9; this.eyeT = 0; break;
-      case 'inspect': this.headLiftT = 0.95; break;
-      case 'look': this.headLiftT = 0.2; break;
-      case 'stretch': this.stretchT = 0.2; this.headLiftT = 0.35; break;
-      case 'startled': this.squash = 1; this.headLiftT = 0.7; break;
-      case 'peek': this.uMode = 'out'; break;
-      case 'emerge': this.uMode = 'out'; break;
-      case 'hide': this.uMode = 'in'; break;
-    }
+    if (a === 'curl') { this.curlT = 0.75; this.eyeT = 0.3; }
+    if (a === 'sleep') { this.curlT = 0.9; this.eyeT = 0; }
+    if (a === 'inspect') this.headLiftT = 0.9;
+    if (a === 'look') this.headLiftT = 0.25;
+    if (a === 'stretch') { this.stretchT = 0.18; this.headLiftT = 0.4; }
+    if (a === 'startled') { this.squash = 1; this.headLiftT = 0.6; }
+    if (a === 'hide') this.uMode = 'in';
+    if (a === 'peek' || a === 'emerge') this.uMode = 'out';
   }
-
-  private dur(kind: 'short' | 'normal' | 'long' | 'sleep', rnd: () => number) {
-    return kind === 'short' ? rr(rnd, 2, 5) : kind === 'normal' ? rr(rnd, 5, 15) : kind === 'long' ? rr(rnd, 15, 40) : rr(rnd, 30, 140);
+  private dur(k: 'short' | 'normal' | 'long' | 'sleep', rnd: () => number) {
+    return k === 'short' ? rr(rnd, 2, 5) : k === 'normal' ? rr(rnd, 5, 15) : k === 'long' ? rr(rnd, 15, 40) : rr(rnd, 30, 140);
+  }
+  private canHideOn(p: Platform, env: Env) {
+    if (!env.caps.hide || perim(p) < this.bodyLen * 2) return false;
+    if (p.kind === 'text') return env.textLayer === 'front' || p.backOK;
+    return p.solid;
   }
 
   private choose(env: Env) {
     const c = env.caps, w = env.weights, rnd = env.rnd;
-    const s = this.surf;
-    const cand: [Act, number][] = [
-      ['idle', 3], ['look', 2.2], ['walk', 5 * (w.walk || 1)], ['curl', 0.9], ['sleep', 0.55 * (w.sleep || 1)],
+    if (this.mode !== 'surface' || !this.surf) return;
+    const p = this.surf.p;
+    const edges = (env.graph.get(p.id) ?? []).filter(e => (!env.claimed.has(e.to.id) || e.to.id === p.id) && (e.type === 'drop' || this.allowed(e.to, e.ts, env)));
+    const cand: [string, number][] = [
+      ['idle', 3], ['look', 2.2], ['walk', 4 * (w.walk || 1)], ['curl', 0.9], ['sleep', 0.5 * (w.sleep || 1)],
+      ['travel', edges.length ? 3.2 : 0],
     ];
-    if (c.extraAnims) cand.push(['inspect', 2.2 * (w.inspect || 1)], ['stretch', 1.1]);
-    if (c.hide && s && s.p.solid && s.p.w > 90) cand.push(['hide', 1.3 * (w.hide || 1)]);
-    let tot = 0; const ws = cand.map(([a, wt]) => { const x = a === this.act ? wt * 0.15 : a === this.prev ? wt * 0.5 : wt; tot += x; return x; });
-    let r = rnd() * tot, pick: Act = 'idle';
+    if (c.extraAnims) cand.push(['inspect', 2 * (w.inspect || 1)], ['stretch', 1]);
+    if (this.canHideOn(p, env)) cand.push(['hide', 1.3 * (w.hide || 1)]);
+    let tot = 0; const ws = cand.map(([a, wt]) => { const x = a === this.act ? wt * 0.2 : wt; tot += x; return x; });
+    let r = rnd() * tot, pick = 'idle';
     for (let i = 0; i < cand.length; i++) { r -= ws[i]; if (r <= 0) { pick = cand[i][0]; break; } }
     switch (pick) {
       case 'idle': this.start('idle', this.dur(rnd() < 0.7 ? 'short' : 'normal', rnd)); break;
@@ -150,251 +199,272 @@ export class Creature {
       case 'curl': this.start('curl', this.dur('normal', rnd)); break;
       case 'sleep': this.start('sleep', this.dur('sleep', rnd)); break;
       case 'hide': this.start('hide', 3.8); break;
-      case 'walk': this.startWalk(env); break;
+      case 'travel': {
+        const v = env.view;
+        const wts = edges.map(e => (e.to.y > v.y && e.to.y < v.y + v.h ? 3 : 0.4) * (e.to.id === this.lastPid ? 0.25 : 1) * (e.type === 'drop' ? 0.6 : 1));
+        let s = 0; const tt = wts.reduce((a, b) => a + b, 0); let rp = rnd() * tt; let e = edges[0];
+        for (let i = 0; i < edges.length; i++) { s += wts[i]; if (rp <= s) { e = edges[i]; break; } }
+        this.goTo(e.fs, env, e) || this.startLocalWalk(env);
+        break;
+      }
+      default: this.startLocalWalk(env);
     }
   }
-
-  private startWalk(env: Env) {
-    if (this.surf && this.surf.edge === 0 && this.surf.p.w < 40) { this.start('idle', 3); return; }
-    this.start('walk', 40, { dist: rr(env.rnd, 60, 320), top: rr(env.rnd, 30, 46) });
+  private startLocalWalk(env: Env) {
+    const p = this.surf!.p, rnd = env.rnd;
+    // mostly stroll along the top edge (sitting on things), sometimes around the sides/underside
+    let target: number;
+    if (p.w > this.bodyLen && rnd() < 0.65) target = rr(rnd, 4, p.w - 4);
+    else target = this.surf!.s + (rnd() < 0.5 ? -1 : 1) * rr(rnd, 30, 200) * this.scale;
+    if (!this.goTo(target, env)) this.start('idle', this.dur('short', rnd));
   }
 
-  private flip() {
-    // Reverse the body: the tail becomes the head (hidden while the body is contracted).
-    const pts: Pt[] = [];
+  /** Walk along the current perimeter to s (shorter clear way), then optionally take an edge. */
+  goTo(target: number, env: Env, edge: Edge | null = null): boolean {
+    const sf = this.surf; if (!sf) return false;
+    const P = perim(sf.p); target = wrap(target, P);
+    const fwd = wrap(target - sf.s, P), back = P - fwd;
+    const clear = (d: 1 | -1, len: number) => { for (let k = 6; k < len; k += 6) { if (!this.allowed(sf.p, sf.s + d * k, env)) return false; } return true; };
+    const order: [1 | -1, number][] = fwd <= back ? [[1, fwd], [-1, back]] : [[-1, back], [1, fwd]];
+    for (const [d, len] of order) {
+      if (!clear(d, len)) continue;
+      this.goalS = target; this.pendingEdge = edge;
+      const hurry = env.food?.landed ? 1.5 : 1;
+      if (d !== this.dir && len > 3) { this.start('turn', 1.6, { then: 'walk' }); this.data.flipped = false; }
+      else this.start('walk', 120, { top: rr(env.rnd, this.sp.speed[0], this.sp.speed[1]) * this.scale * hurry });
+      return true;
+    }
+    return false;
+  }
+
+  allowed(p: Platform, s: number, env: Env) {
+    const q = perimPoint(p, s, this.R);
+    const cx = q.x + q.nx * this.R, cy = q.y + q.ny * this.R;
+    if (cx < this.R || cx > env.docW - this.R || cy > env.docH - 2 || cy < this.R) return false;
+    return !blockedAt(env, cx, cy);
+  }
+
+  private flip(): boolean {
+    const pts: PathPt[] = [];
     for (let d = this.bodyLen + 4; d >= 0; d -= 2) pts.push(this.sample(d));
     const nh = pts[0];
-    if (!nh.sf) return false;
-    const nb = pts[Math.min(14, pts.length - 1)];
-    this.path = pts.map(p => ({ ...p, l: 2 })); this.total = (pts.length - 1) * 2;
-    this.path[this.path.length - 1].l = 0;
-    this.surf = { p: nh.sf.p, edge: nh.sf.edge, s: nh.sf.s };
-    let dir: 1 | -1 = 1;
-    if (nb.sf && nb.sf.p.id === nh.sf.p.id && nb.sf.edge === nh.sf.edge && Math.abs(nh.sf.s - nb.sf.s) > 0.5) dir = nh.sf.s > nb.sf.s ? 1 : -1;
-    else if (nh.sf.edge === 0) dir = nb.sf?.edge === 1 ? -1 : 1;
-    else dir = 1;
-    this.dir = dir; Object.assign(this.head, Creature.point(this.surf));
+    const p = nh.pid >= 0 ? this.surf && this.surf.p.id === nh.pid ? this.surf.p : null : null;
+    if (!p) {
+      // tail is not on this surface (just arrived): turn in place while curled up, re-laying the body behind
+      if (!this.surf) return false;
+      this.dir = (-this.dir) as 1 | -1; this.retrail(); return true;
+    }
+    const nb = pts[Math.min(12, pts.length - 1)];
+    const P = perim(p);
+    this.path = pts.map(q => ({ ...q, l: 2 })); this.path[this.path.length - 1].l = 0; this.total = (pts.length - 1) * 2;
+    this.surf = { p, s: nh.s };
+    this.dir = nb.pid === p.id ? (wrap(nh.s - nb.s, P) < P / 2 ? 1 : -1) : (-this.dir as 1 | -1);
+    const q = perimPoint(p, nh.s, this.R); this.head = { x: q.x, y: q.y, nx: q.nx, ny: q.ny };
     return true;
   }
 
-  fall(vx: number) { this.surf = null; this.air = { vx, vy: 20 }; this.start('air', 99); }
-
-  private lunge(env: Env): boolean {
-    const h = this.head; let best: { p: Platform; tx: number; sc: number } | null = null;
-    for (const p of env.plats) {
-      if (this.surf && p.id === this.surf.p.id) continue;
-      if (env.claimed.has(p.id) || p.w < 60 || env.avoid.some(a => ov(p, a))) continue;
-      const tx = clamp(h.x, p.x + 14, p.x + p.w - 14), dx = tx - h.x, dy = p.y - h.y;
-      if (dy < -110 || Math.abs(dx) > (dy > 0 ? 380 : 220)) continue;
-      if (dy > 700) continue;
-      const vis = p.y > env.view.y - 60 && p.y < env.view.y + env.view.h + 60 ? 1.6 : 0.6;
-      const sc = vis * env.rnd() / (1 + Math.abs(dx) / 200 + Math.abs(dy) / 300);
-      if (!best || sc > best.sc) best = { p, tx, sc };
-    }
-    if (!best) return false;
-    const T = clamp(0.5 + Math.max(0, best.p.y - h.y) / 1100, 0.5, 0.95);
-    this.surf = null;
-    this.air = { vx: (best.tx - h.x) / T, vy: (best.p.y - h.y - 0.5 * G * T * T) / T };
-    this.dir = this.air.vx >= 0 ? 1 : -1;
-    this.start('air', 99, { lunge: true });
-    return true;
+  private takeEdge(e: Edge, env: Env) {
+    this.lastPid = e.from.id;
+    if (e.type === 'drop') { this.letGo(); this.fall!.vy = 10; return; }
+    const a = perimPoint(e.from, e.fs, this.R), b = perimPoint(e.to, e.ts, this.R);
+    this.mode = 'bridge'; this.surf = null;
+    this.bridge = { a, b, len: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)), t: 0, to: e.to, ts: e.ts };
+    this.start('cross', 30, { top: rr(env.rnd, this.sp.speed[0], this.sp.speed[1]) * this.scale });
   }
 
-  private endOfEdge(side: 1 | -1, env: Env) {
-    const sf = this.surf!; const c = env.caps;
-    const roll = env.rnd();
-    if (sf.edge === 0) {
-      const canClimb = c.extraAnims && sf.p.h > 36 && sf.p.h < 2000;
-      if (canClimb && roll < 0.45) {
-        sf.edge = side === 1 ? 1 : 2; sf.s = 0; this.dir = 1; Object.assign(this.head, Creature.point(sf)); return;
-      }
-      if (roll < 0.8 && this.lunge(env)) return;
-      sf.s = clamp(sf.s, 0, sf.p.w); this.beginTurn();
-    } else {
-      // bottom of a wall
-      if (roll < 0.55 && this.lunge(env)) return;
-      if (roll < 0.8) { this.fall(this.head.nx * 30); return; }
-      sf.s = this.maxS(sf); this.beginTurn();
-    }
-  }
-  private beginTurn() { this.start('turn', 1.5, { flipped: false }); }
-
-  private advance(ds: number, env: Env) {
-    const sf = this.surf; if (!sf) return;
-    sf.s += ds;
-    const max = this.maxS(sf);
-    if (sf.edge === 0) {
-      if (sf.s > max) this.endOfEdge(1, env); else if (sf.s < 0) this.endOfEdge(-1, env);
-    } else {
-      if (sf.s > max) this.endOfEdge(1, env);
-      else if (sf.s < 0) { const e = sf.edge; sf.edge = 0; sf.s = e === 1 ? sf.p.w : 0; this.dir = e === 1 ? -1 : 1; }
-    }
-    if (this.surf) Object.assign(this.head, Creature.point(this.surf));
+  private arriveOn(p: Platform, s: number, vx: number, vy: number, env: Env) {
+    this.mode = 'surface'; this.surf = { p, s: wrap(s, perim(p)) }; this.bridge = null; this.fall = null;
+    const q = perimPoint(p, s, this.R), q2 = perimPoint(p, s + 2, this.R);
+    const tx = q2.x - q.x, ty = q2.y - q.y;
+    this.dir = tx * vx + ty * vy >= 0 ? 1 : -1;
+    if (Math.abs(tx * vx + ty * vy) < 0.1 * Math.hypot(vx, vy) * 2) this.dir = env.rnd() < 0.5 ? 1 : -1;
+    this.head = { x: q.x, y: q.y, nx: q.nx, ny: q.ny };
   }
 
-  private land(p: Platform, x: number) {
-    this.surf = { p, edge: 0, s: clamp(x - p.x, 0, p.w) }; this.air = null;
-    Object.assign(this.head, Creature.point(this.surf));
-    this.dir = (this.air as any)?.vx < 0 ? -1 : this.dir;
-    this.squash = 1.2; this.sp = 0;
-    this.start('idle', rr(Math.random, 1.5, 3.5));
-  }
-
-  // ---------- main update ----------
+  // ---------- update ----------
   update(dt: number, env: Env) {
-    dt = Math.min(dt, 0.08);
+    dt = Math.min(dt, 0.07);
     this.t += dt; this.actT += dt;
-    this.alpha = Math.min(1, this.alpha + dt * 0.9);
-    const rnd = env.rnd;
+    if (this.silk && this.mode !== 'drop') { this.silk.a -= dt * 0.8; if (this.silk.a <= 0) this.silk = null; }
+    if (env.resizing) { this.speed *= 0.5; this.updateParams(dt, env); return; }
     this.reactToMouse(env);
+    this.seekFood(env);
+    const rnd = env.rnd;
+    const base = (this.data.top ?? 14 * this.scale) as number;
+    const g = this.sp.gait;
+    const pulse = (1 - g.pulse) + g.pulse * 3.3 * Math.max(0, Math.sin(this.phase)) ** 1.5;
 
     switch (this.act) {
       case 'walk': {
-        const d = this.data; const target = d.dist > 0 ? d.top : 0;
-        this.sp += (target - this.sp) * Math.min(1, dt * (target ? 1.6 : 3));
-        const step = this.sp * dt; this.advance(this.dir * step, env);
-        if (this.act === 'walk') { d.dist -= step; if (d.dist <= 0 && this.sp < 1.5) { this.sp = 0; this.start('idle', this.dur('short', rnd)); } }
-        break;
-      }
-      case 'turn': {
-        this.sp *= 0.9;
-        const f = this.actT / this.actDur;
-        this.curlT = f < 0.5 ? 0.8 : 0; this.headLiftT = 0.4;
-        if (f >= 0.5 && !this.data.flipped) { this.data.flipped = true; if (!this.flip()) { this.dir = (-this.dir) as 1 | -1; } this.curl = Math.max(this.curl, 0.8); }
-        if (f >= 1) { this.startWalk(env); const wd = this.data; wd.dist = rr(rnd, 80, 260); }
-        break;
-      }
-      case 'air': this.stepAir(dt, env); break;
-      case 'hide': { this.u = this.uT = clamp(this.actT / this.actDur, 0, 1); this.u = ease(this.u); this.sp *= 0.9; if (this.actT >= this.actDur) { this.u = 1; this.hidden = true; this.start('hidden', rr(rnd, 6, 18)); } break; }
-      case 'hidden': { this.u = 1; if (this.actT >= this.actDur) { this.uMode = 'out'; this.start('peek', rr(rnd, 8, 16), { phase: 0 }); this.data.goal = 1; } break; }
-      case 'peek': this.stepPeek(dt, env); break;
-      case 'emerge': {
-        const f = clamp(this.actT / this.actDur, 0, 1); this.u = U_PEEK * (1 - ease(f)); this.headLiftT = 0.15;
-        if (f >= 1) { this.u = 0; this.hidden = false; this.startWalk(env); }
-        break;
-      }
-      case 'startled': {
-        this.sp = 0; this.squash = Math.max(0, 1 - this.actT / 0.7);
-        if (this.actT > 0.9) {
-          if (env.caps.extraAnims) this.start('retreat', 1.8); else this.start('curl', rr(rnd, 4, 9));
+        const sf = this.surf; if (!sf || this.mode !== 'surface') { this.start('idle', 1); break; }
+        const P = perim(sf.p); const rem = this.goalS === null ? 0 : wrap((this.goalS - sf.s) * this.dir, P);
+        // ease in at the start, ease out over the last ~12px (no sudden starts or stops)
+        const want = base * Math.min(1, 0.25 + rem / (12 * this.scale));
+        this.speed += (want - this.speed) * Math.min(1, dt * 2);
+        const ds = rem <= 1.5 ? rem : Math.min(rem, Math.max(0.6 * this.scale * dt * 30 * 0.1, this.speed * pulse * dt));
+        if (!this.allowed(sf.p, sf.s + this.dir * Math.max(ds, 1) , env)) {
+          this.stat.blockedTurns++; this.goalS = null; this.pendingEdge = null; this.plan = null; this.speed = 0; this.start('idle', rr(rnd, 1, 3)); break;
+        }
+        sf.s = wrap(sf.s + this.dir * ds, P);
+        const q = perimPoint(sf.p, sf.s, this.R); this.head = { x: q.x, y: q.y, nx: q.nx, ny: q.ny };
+        if (rem - ds <= 0.5) {
+          this.goalS = null; this.speed = 0;
+          const e = this.pendingEdge; this.pendingEdge = null;
+          if (e) this.takeEdge(e, env);
+          else if (env.food?.landed && env.food.landed.p.id === sf.p.id && this.nearFood(env)) this.start('eat', 4.5);
+          else this.start('idle', this.dur('short', rnd));
         }
         break;
       }
-      case 'retreat': {
-        const f = this.actT / this.actDur; this.off = f < 0.4 ? 24 * ease(f / 0.4) : f < 0.7 ? 24 : 24 * (1 - ease((f - 0.7) / 0.3));
-        this.headLiftT = 0.5;
-        if (f >= 1) { this.off = 0; if (env.caps.hide && this.surf?.p.solid && this.surf.p.w > 90) this.start('hide', 3); else this.start('curl', rr(rnd, 5, 10)); }
+      case 'turn': {
+        this.speed *= 0.85;
+        const f = this.actT / this.actDur;
+        this.curlT = f < 0.5 ? 0.75 : 0; this.headLiftT = 0.35;
+        if (f >= 0.5 && !this.data.flipped) { this.data.flipped = true; if (!this.flip()) { this.goalS = null; this.pendingEdge = null; this.stat.blockedTurns++; } this.curl = Math.max(this.curl, 0.75); }
+        if (f >= 1) {
+          if (this.goalS !== null) this.start('walk', 120, { top: rr(rnd, this.sp.speed[0], this.sp.speed[1]) * this.scale });
+          else this.start('idle', 2);
+        }
         break;
       }
-      case 'look': case 'inspect': this.sp *= 0.9; if (this.actT >= this.actDur) this.choose(env); break;
-      case 'stretch': {
-        this.sp *= 0.9; const f = this.actT / this.actDur;
-        this.stretchT = f < 0.55 ? 0.2 : -0.04; this.headLiftT = f < 0.55 ? 0.5 : 0;
-        if (f >= 1) this.choose(env); break;
+      case 'cross': {
+        const b = this.bridge; if (!b) { this.start('idle', 1); break; }
+        this.speed += (base - this.speed) * Math.min(1, dt * 2);
+        b.t = Math.min(1, b.t + (this.speed * pulse * dt) / b.len);
+        const t = b.t, nx = b.a.nx + (b.b.nx - b.a.nx) * t, ny = b.a.ny + (b.b.ny - b.a.ny) * t, nl = Math.hypot(nx, ny) || 1;
+        this.head = { x: b.a.x + (b.b.x - b.a.x) * t, y: b.a.y + (b.b.y - b.a.y) * t, nx: nx / nl, ny: ny / nl };
+        if (t >= 1) { this.arriveOn(b.to, b.ts, b.b.x - b.a.x, b.b.y - b.a.y, env); this.continuePlan(env); }
+        break;
       }
-      default: // idle / curl / sleep
-        this.sp *= 0.9;
+      case 'drop': this.stepDrop(dt, env); break;
+      case 'hide': { this.u = ease(clamp(this.actT / this.actDur, 0, 1)); if (this.actT >= this.actDur) { this.u = 1; this.start('hidden', rr(rnd, 5, 16)); } break; }
+      case 'hidden': { this.u = 1; if (this.actT >= this.actDur) { this.uMode = 'out'; this.start('peek', rr(rnd, 7, 14), { phase: 0, goal: 1 }); } break; }
+      case 'peek': this.stepPeek(dt, env); break;
+      case 'emerge': {
+        const f = clamp(this.actT / this.actDur, 0, 1); this.u = this.uPeek() * (1 - ease(f)); this.headLiftT = 0.15;
+        if (f >= 1) { this.u = 0; this.occluder = null; this.choose(env); }
+        break;
+      }
+      case 'startled': { this.speed = 0; if (this.actT > 0.8) this.start('curl', rr(rnd, 4, 9)); break; }
+      case 'eat': {
+        this.speed = 0; this.headLiftT = 0.25; this.eating = (Math.sin(this.t * 9) + 1) / 2;
+        const f = env.food; if (f && f.landed) f.left = Math.max(0, f.left - dt / this.actDur);
+        if (this.actT >= this.actDur || !f) { this.eating = 0; this.start('curl', rr(rnd, 6, 12)); }
+        break;
+      }
+      case 'wait': if (this.actT >= this.actDur && !this.descend(env)) { this.actT = 0; this.actDur = 1.5; } break;
+      case 'look': case 'inspect': case 'stretch': default: {
+        this.speed *= 0.85;
+        if (this.act === 'stretch') { const f = this.actT / this.actDur; this.stretchT = f < 0.55 ? 0.18 : 0; this.headLiftT = f < 0.55 ? 0.4 : 0; }
         if (this.actT >= this.actDur) this.choose(env);
-    }
-    if (this.act !== 'walk' && this.act !== 'air') this.walkAmt += (0 - this.walkAmt) * Math.min(1, dt * 3);
-    else this.walkAmt += ((this.act === 'walk' ? Math.min(1, this.sp / 14) : 0) - this.walkAmt) * Math.min(1, dt * 4);
-
-    if (this.act === 'peek' || this.act === 'emerge' || this.act === 'hide' || this.act === 'hidden') this.occluder = this.surf?.p ?? this.occluder;
-    else if (this.act !== 'retreat') { if (this.u < 0.001) this.occluder = this.act === 'air' ? null : this.occluder; }
-    if (this.act === 'walk' || this.act === 'idle' || this.act === 'look') this.u += (0 - this.u) * Math.min(1, dt * 4);
-
-    this.updateParams(dt, env);
-    if (this.act !== 'retreat') this.push();
-    // off-screen for long → respawn into view
-  }
-
-  private stepPeek(dt: number, env: Env) {
-    const d = this.data, rnd = env.rnd;
-    d.phase += dt;
-    // hesitant emergence: rise in bursts with pauses
-    const goal = d.goal as number; // 1 = head out, 0 = withdraw
-    const target = goal ? U_PEEK : 1;
-    const rate = goal ? 0.16 : 0.5;
-    const pause = goal && Math.sin(d.phase * 1.7) > 0.55;
-    if (!pause) this.u += Math.sign(target - this.u) * Math.min(Math.abs(target - this.u), rate * dt);
-    this.headLiftT = this.u < U_PEEK + 0.08 ? 0.35 : 0;
-    if (this.u <= U_PEEK + 0.01 && goal) { this.lookIn -= dt; if (this.lookIn <= 0) { this.lookIn = rr(rnd, 0.9, 2.2); this.lookT = { x: rr(rnd, -1, 1), y: rr(rnd, -0.5, 0.5) }; } }
-    if (this.actT > this.actDur) {
-      if (goal) { if (rnd() < 0.55) { this.data.goal = 0; this.actDur = this.actT + 3; } else this.start('emerge', 4.5); }
-      else if (this.u >= 0.99) { this.u = 1; this.hidden = true; this.start('hidden', rr(rnd, 5, 14)); }
-    }
-  }
-
-  private stepAir(dt: number, env: Env) {
-    const a = this.air!, h = this.head;
-    const py = h.y; a.vy += G * dt; h.x += a.vx * dt; h.y += a.vy * dt;
-    const sp = Math.hypot(a.vx, a.vy) || 1; const dirx = a.vx >= 0 ? 1 : -1;
-    h.nx = dirx > 0 ? a.vy / sp : -a.vy / sp; h.ny = dirx > 0 ? -a.vx / sp : a.vx / sp;
-    if (h.ny > 0) { h.nx = -h.nx; h.ny = -h.ny; }
-    if (a.vy > 0) {
-      for (const p of env.plats) {
-        if (env.claimed.has(p.id) || py > p.y + 1 || h.y < p.y || h.x < p.x + 3 || h.x > p.x + p.w - 3) continue;
-        if (env.avoid.some(ar => ov(p, ar)) ) continue;
-        h.y = p.y; const vx = a.vx; this.surf = { p, edge: 0, s: h.x - p.x }; this.air = null;
-        Object.assign(h, Creature.point(this.surf)); this.dir = vx < 0 ? -1 : 1; this.squash = 1.3; this.sp = 0;
-        this.start('idle', rr(env.rnd, 1.6, 3.5)); this.push(); return;
       }
     }
-    if (h.y > env.docH + 120) this.alpha = 0;
+    // gait: the phase runs only while actually moving
+    const moving = (this.act === 'walk' || this.act === 'cross') ? Math.min(1, this.speed / (6 * this.scale)) : 0;
+    this.walkAmt += (moving - this.walkAmt) * Math.min(1, dt * 4);
+    if (this.walkAmt > 0.02) this.phase += g.freq * 6.283 * dt * (0.6 + 0.4 * this.walkAmt);
+    if (this.act !== 'hide' && this.act !== 'hidden' && this.act !== 'peek' && this.act !== 'emerge') { this.u += (0 - this.u) * Math.min(1, dt * 4); if (this.u < 0.01) this.occluder = null; }
+    else if (this.surf) this.occluder = this.surf.p;
+    this.updateParams(dt, env);
     this.push();
+    for (const k of [this.head.x, this.head.y]) if (!Number.isFinite(k)) { this.stat.nan++; this.descend(env); }
+  }
+
+  private continuePlan(env: Env) {
+    if (this.plan && this.plan.length && this.surf) {
+      const e = this.plan.shift()!;
+      const here = env.byId.get(e.from.id);
+      if (here && here.id === this.surf.p.id && this.goTo(e.fs, env, e)) return;
+      this.plan = null;
+    }
+    if (env.food?.landed && this.surf && env.food.landed.p.id === this.surf.p.id) { if (this.goTo(env.food.landed.s, env)) return; }
+    this.start('idle', rr(env.rnd, 1.5, 4));
+  }
+
+  private nearFood(env: Env) {
+    const f = env.food; if (!f || !f.landed) return false;
+    return Math.hypot(this.head.x - f.x, this.head.y - f.y) < 14 * this.scale + 8;
+  }
+
+  private seekFood(env: Env) {
+    const f = env.food;
+    if (!f || !f.landed || f.left <= 0 || this.act === 'eat' || this.mode !== 'surface' || !this.surf) return;
+    if (this.data.foodId === f.id || this.act === 'turn' || this.act === 'cross') return;
+    const here = this.surf.p.id;
+    if (here === f.landed.p.id) {
+      if (this.nearFood(env)) { this.start('eat', 4.5); return; }
+      this.u = 0; this.occluder = null;
+      if (this.goTo(f.landed.s, env)) { this.data.foodId = f.id; return; }
+    }
+    const r = route(env.graph, here, f.landed.p.id);
+    if (r && r.length) { this.plan = r.slice(1); this.u = 0; if (this.goTo(r[0].fs, env, r[0])) { this.data.foodId = f.id; return; } }
+    // no way there by crawling: come down on a thread right above it
+    if (env.view.y < f.y && f.y < env.view.y + env.view.h && env.caps) { if (this.descend(env, f.x)) this.data.foodId = f.id; }
+  }
+
+  private uPeek() { const K = 1 + (this.N - 1) * GAP; return ((this.N - 1) * GAP + 0.03) / K; }
+  private stepPeek(dt: number, env: Env) {
+    const d = this.data, rnd = env.rnd; d.phase += dt;
+    const target = d.goal ? this.uPeek() : 1, rate = d.goal ? 0.16 : 0.5;
+    const pause = d.goal && Math.sin(d.phase * 1.7) > 0.55;
+    if (!pause) this.u += Math.sign(target - this.u) * Math.min(Math.abs(target - this.u), rate * dt);
+    this.headLiftT = this.u < this.uPeek() + 0.08 ? 0.35 : 0;
+    if (this.u <= this.uPeek() + 0.01 && d.goal) { this.lookIn -= dt; if (this.lookIn <= 0) { this.lookIn = rr(rnd, 0.9, 2.2); this.lookT = { x: rr(rnd, -1, 1), y: rr(rnd, -0.5, 0.5) }; } }
+    if (this.actT > this.actDur) {
+      if (d.goal) { if (rnd() < 0.5) { d.goal = 0; this.actDur = this.actT + 3; } else this.start('emerge', 4.5); }
+      else if (this.u >= 0.99) { this.u = 1; this.start('hidden', rr(rnd, 5, 14)); }
+    }
+  }
+
+  private stepDrop(dt: number, env: Env) {
+    const f = this.fall!; const h = this.head; const py = h.y;
+    const vmax = 150 * this.scale;
+    f.vy = Math.min(vmax, f.vy + 420 * dt);
+    h.y += f.vy * dt;
+    if (this.silk) { this.silk.a = 1; }
+    for (const p of env.plats) {
+      if (py > p.y + 0.5 || h.y < p.y || h.x < p.x + 2 || h.x > p.x + p.w - 2) continue;
+      if (blockedAt(env, h.x, p.y - this.R) || p.y < this.R * 3 || p.y < env.view.y + this.R * 2) continue;   // never land where the body would stick out of the page/view top
+      this.arriveOn(p, h.x - p.x, h.nx, 0, env); this.squash = 0.6;
+      this.start('idle', rr(env.rnd, 1.5, 3.5));
+      if (this.plan) this.continuePlan(env);
+      this.data.foodId = undefined;
+      return;
+    }
+    if (h.y > env.docH + 40 || h.y > env.view.y + env.view.h + 400) { this.alpha = 0; this.start('wait', 1.5); }
   }
 
   private reactToMouse(env: Env) {
-    const m = env.mouse; if (!m || !env.caps.extraAnims) return;
+    const m = env.mouse; if (!m) return;
     const h = this.head; const d = Math.hypot(m.x - h.x, m.y - h.y);
-    if (this.act === 'air' || this.act === 'startled' || this.act === 'retreat' || this.act === 'hidden' || this.act === 'hide') {
-      return;
-    }
-    if (d < 70 && m.speed > 700 && this.t - this.lastStartled > 12) { this.lastStartled = this.t; this.start('startled', 1); }
-    else if (d < 220 && this.act === 'sleep' && m.speed > 300) this.start('look', 3);
-    else if (d < 260 && (this.act === 'idle' || this.act === 'look')) { this.lookT = { x: clamp((m.x - h.x) / 200, -1, 1) , y: clamp((m.y - h.y) / 200, -1, 1) }; }
+    if (['drop', 'cross', 'startled', 'hidden', 'hide', 'eat', 'turn'].includes(this.act)) return;
+    if (env.caps.extraAnims && d < 60 && m.speed > 900 && this.t - this.lastStartled > 12) { this.lastStartled = this.t; this.goalS = null; this.pendingEdge = null; this.start('startled', 1); }
+    else if (d < 200 && this.act === 'sleep' && m.speed > 400) this.start('look', 3);
+    else if (d < 240 && (this.act === 'idle' || this.act === 'look')) this.lookT = { x: clamp((m.x - h.x) / 200, -1, 1), y: clamp((m.y - h.y) / 200, -1, 1) };
   }
 
   private updateParams(dt: number, env: Env) {
     const k = (v: number, t: number, r: number) => v + (t - v) * Math.min(1, dt * r);
-    this.curl = k(this.curl, this.curlT, 2.4);
-    this.stretch = k(this.stretch, this.stretchT, 2.2);
-    this.headLift = k(this.headLift, this.headLiftT, 2.6);
-    this.breath = Math.sin(this.t * (this.act === 'sleep' ? 1.1 : this.act === 'curl' ? 1.6 : 2.3));
-    this.phase += (0.9 + this.sp * 0.02) * dt * (this.walkAmt > 0.05 ? 1 : 0);
-    // blink
-    this.blinkIn -= dt; if (this.blinkIn <= 0 && this.act !== 'sleep') { this.blinkT = 0.18; this.blinkIn = rr(env.rnd, 2, 7); }
+    this.curl = k(this.curl, this.curlT, 2.4); this.stretch = k(this.stretch, this.stretchT, 2.2); this.headLift = k(this.headLift, this.headLiftT, 2.6);
+    this.breath = Math.sin(this.t * (this.act === 'sleep' ? 1.1 : 2.2));
+    this.blinkIn -= dt; if (this.blinkIn <= 0 && this.act !== 'sleep') { this.blinkT = 0.16; this.blinkIn = rr(env.rnd, 2.5, 7); }
     if (this.blinkT > 0) this.blinkT -= dt;
-    const closing = this.blinkT > 0 ? Math.sin((1 - this.blinkT / 0.18) * Math.PI) : 0;
-    this.eye = k(this.eye, this.eyeT, 3) ; this.eyeOpenFinal = Math.max(0, this.eye * (1 - closing));
-    // look
+    this.eye = k(this.eye, this.eyeT, 3); this.eyeOpen = this.blinkT > 0 ? 0 : this.eye;
     if (this.act === 'look' || this.act === 'inspect') { this.lookIn -= dt; if (this.lookIn <= 0) { this.lookIn = rr(env.rnd, 1.1, 2.6); this.lookT = { x: rr(env.rnd, -1, 1), y: rr(env.rnd, -0.6, 0.6) }; } }
-    else if (this.act === 'idle' && env.rnd() < dt * 0.4) this.lookT = { x: rr(env.rnd, -0.5, 0.5), y: rr(env.rnd, -0.3, 0.3) };
-    else if (this.act === 'walk') this.lookT = { x: 0.5, y: 0 };
+    else if (this.act === 'walk' || this.act === 'cross') this.lookT = { x: 0.4, y: 0 };
     this.look.x = k(this.look.x, this.lookT.x, 3); this.look.y = k(this.look.y, this.lookT.y, 3);
     this.squash = Math.max(0, this.squash - dt * 1.6);
-    // independent antenna springs
     for (let i = 0; i < 2; i++) {
-      const a = this.ant[i]; const nz = Math.sin(this.t * (1.7 + i * 0.9) + i * 2) * 0.25 + Math.sin(this.t * (4.3 + i) + i) * 0.1;
-      const excite = (this.act === 'inspect' ? 0.9 : this.act === 'startled' ? -0.9 : 0.15) * Math.sin(this.t * (6 + i * 1.7));
-      const target = (this.act === 'sleep' || this.act === 'curl' ? -0.5 : 0.1) + this.look.x * 0.5 + nz + excite;
-      a.v += ((target - a.a) * 60 - a.v * 7) * dt; a.a += a.v * dt;
+      const a = this.ant[i];
+      const nz = Math.sin(this.t * (1.3 + i * 0.7) + i * 2) * 0.2;
+      const ex = (this.act === 'inspect' ? 0.7 : this.act === 'startled' ? -0.7 : 0.1) * Math.sin(this.t * (5 + i * 1.3));
+      const target = (this.act === 'sleep' || this.act === 'curl' ? -0.5 : 0) + this.look.x * 0.3 + nz + ex;
+      a.v += ((target - a.a) * 55 - a.v * 7) * dt; a.a += a.v * dt;
     }
-  }
-  eyeOpenFinal = 1;
-
-  respawn(env: Env, view: Rect) {
-    const cands = env.plats.filter(p => p.w >= this.bodyLen + 60 && !env.claimed.has(p.id) && p.y > view.y + 60 && p.y < view.y + view.h - 40 && !env.avoid.some(a => ov(p, a)));
-    if (!cands.length) return false;
-    const p = cands[Math.floor(env.rnd() * cands.length)];
-    const dir: 1 | -1 = env.rnd() < 0.5 ? 1 : -1;
-    const s = dir === 1 ? rr(env.rnd, this.bodyLen + 10, p.w - 10) : rr(env.rnd, 10, p.w - this.bodyLen - 10);
-    this.placeOn(p, Math.max(this.bodyLen + 4, s), 0, 1); if (dir === -1) { this.placeOn(p, Math.min(p.w - this.bodyLen - 4, s), 0, -1); }
-    this.alpha = 0; this.u = 0; this.hidden = false; this.curl = 0;
-    if (env.caps.hide && p.solid && env.rnd() < 0.6) { this.u = 1; this.hidden = true; this.start('hidden', 2); }
-    else this.start('idle', rr(env.rnd, 2, 5));
-    return true;
   }
 }
 
-function ov(p: Rect, a: Rect) { return !(p.x + p.w < a.x || a.x + a.w < p.x || p.y + 2 < a.y || a.y + a.h < p.y - 2) && p.y > a.y - 1 && p.y < a.y + a.h; }
+export function blockedAt(env: Env, x: number, y: number) {
+  for (const a of env.avoid) if (x >= a.x && x <= a.x + a.w && y >= a.y && y <= a.y + a.h) return true;
+  return false;
+}

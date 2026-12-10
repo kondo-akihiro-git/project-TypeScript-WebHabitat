@@ -5,3 +5,5 @@ tests/page-inline.html
 *.pem
 .dev.vars
 tests/shots
+build-test
+tests/results

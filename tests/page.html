@@ -1,14 +1,14 @@
 <!doctype html><meta charset=utf-8><title>test</title>
-<style>body{margin:0;background:#f0ebf8;font:15px system-ui}main{max-width:640px;margin:0 auto;padding:20px}
-.card{background:#fff;border:1px solid #dadce0;border-radius:8px;padding:22px;margin:12px 0}
-.title{border-top:10px solid #673ab7}h1{margin:0 0 8px}input[type=text]{width:60%;border:0;border-bottom:1px solid #999;padding:6px}</style>
+<style>body{margin:0;background:#f4f1ea;font:15px/1.7 system-ui}main{max-width:720px;margin:0 auto;padding:24px}
+.card{background:#fff;border:1px solid #ddd;border-radius:8px;padding:18px 22px;margin:14px 0}
+h1{margin:0 0 6px;font-size:26px}p{margin:6px 0}.row{display:flex;gap:14px}.row .card{flex:1}
+input[type=text]{width:60%;border:1px solid #bbb;padding:6px;border-radius:4px}.img{height:120px;background:#9cc3dd;border-radius:6px}</style>
 <main>
-<div class="card title" role="listitem"><h1>アンケート</h1><p>説明文です</p></div>
-<div class="card" role="listitem"><div role="heading">質問1</div><label><input type=radio name=a> はい</label><br><label><input type=radio name=a> いいえ</label></div>
-<div class="card" role="listitem"><div role="heading">質問2</div><input type=text placeholder="回答"></div>
-<div class="card" role="listitem"><div role="heading">質問3</div><label><input type=checkbox> A</label> <label><input type=checkbox> B</label></div>
-<div class="card" role="listitem"><div role="heading">質問4</div><input type=text></div>
-<div class="card" role="listitem"><div role="heading">質問5</div><input type=text></div>
-<div class="card" role="listitem"><div role="heading">質問6</div><input type=text></div>
-<button style="padding:10px 20px">送信</button></main>
+<h1>いもむしテストページ</h1>
+<p>ここは本文です。文字の上を歩いたり、文字の奥に隠れたりできるかを確かめるための段落です。少し長めの文章を置いておきます。</p>
+<div class="card"><h2 style="margin:0">カードの見出し</h2><p>カードの中の文章。背景が白いのでカードの裏に隠れられます。</p></div>
+<div class="row"><div class="card"><div class="img"></div></div><div class="card"><p>右側のカード</p><input type="text" placeholder="入力欄"></div></div>
+<div class="card"><p>3つ目のカード。ボタンがあります。</p><button style="padding:8px 18px">送信</button></div>
+<p>最後の段落です。下には何もありません。</p>
+</main>
 <script>window.__WH_FORCE={paid:true}</script><script src="../extension/dist/content.js"></script>
