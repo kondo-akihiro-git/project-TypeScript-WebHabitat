@@ -495,8 +495,10 @@ export class Creature {
     const walkingOver = !onFrameNow && (this.act === 'walk' || this.act === 'turn');
     const tuckedBehind = this.u > 0.3 && this.occluder?.kind === 'text' && env.textLayer === 'behind';
     // last resort: if it keeps ending up over text, let itself down on a thread to somewhere else
-    const coveringNow = !tuckedBehind && this.mode === 'surface' && this.act !== 'wait' && this.coversText(env);
-    this.coverLong = coveringNow ? this.coverLong + dt : Math.max(0, this.coverLong - dt * 0.5);
+    const coveringNow = !tuckedBehind && this.mode !== 'drop' && this.act !== 'wait' && this.coversText(env);
+    // sitting still on text counts double: a cat may stroll across the page, but should not settle on it
+    const still = ['idle', 'look', 'sleep', 'curl', 'inspect', 'eat', 'stretch', 'turn'].includes(this.act);
+    this.coverLong = coveringNow ? this.coverLong + dt * (still ? 2 : 1) : Math.max(0, this.coverLong - dt * 0.5);
     if (this.coverLong > 6 && this.mode === 'surface' && this.surf && !['hide', 'hidden', 'peek', 'emerge', 'fade'].includes(this.act)) { this.coverLong = 0; this.goalS = null; this.pendingEdge = null; this.plan = null; if (this.surf.p.kind === 'frame') this.start('hide', 2.5, { leave: true }); else if (this.head.ny < -0.5 || !this.landingBelow(this.head.x, this.head.y, env)) this.start('fade', 1.2); else this.letGo(); }
     if ((resting || walkingOver) && coveringNow) this.textCover += resting ? dt : dt * 0.5; else this.textCover = Math.max(0, this.textCover - dt * 2);
     if (this.textCover > 2.5 && this.mode === 'surface' && this.surf && ['idle', 'look', 'inspect', 'stretch', 'curl', 'sleep', 'startled'].includes(this.act)) { this.textCover = 0; this.startLocalWalk(env); }

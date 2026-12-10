@@ -8,7 +8,7 @@
 import { createRequire } from 'node:module'; import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync, appendFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 const require = createRequire(import.meta.url);
-const { chromium } = require('playwright-core');
+const { chromium, webkit } = require('playwright-core');
 
 const [, , which = 'chromium', concA = '6', limA = '9999', offA = '0'] = process.argv;
 const EXT = path.resolve(process.env.EXT || 'build-test/ext');
@@ -16,11 +16,18 @@ const sites = readFileSync(process.env.SITES || 'tests/sites.txt', 'utf8').split
 mkdirSync('tests/results', { recursive: true }); mkdirSync(`tests/shots/${which}`, { recursive: true });
 const out = process.env.OUT || `tests/results/${which}.jsonl`; if (+offA === 0) writeFileSync(out, '');
 const tmp = mkdtempSync(path.join(os.tmpdir(), 'wh500-'));
-const MOBILE = which === 'mobile';
+const IOS = which === 'webkit-iphone';
+const MOBILE = which === 'mobile' || IOS;
 const VIEW = MOBILE ? { width: 390, height: 844 } : { width: 1280, height: 800 };
 
 let browser, ctx, proc;
-if (which === 'chromium' || MOBILE) {
+if (IOS) {
+  // Safari's engine with iPhone metrics; Safari Web Extensions cannot be side-loaded here, so the same content script is injected directly
+  browser = await webkit.launch({ headless: true });
+  ctx = await browser.newContext({ viewport: VIEW, isMobile: true, hasTouch: true, deviceScaleFactor: 3, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' });
+  const cs = readFileSync(path.join(EXT, 'dist/content.js'), 'utf8');
+  await ctx.addInitScript(`if (window === top) { const run = () => { ${cs}\n }; document.readyState === 'loading' ? addEventListener('DOMContentLoaded', run, { once: true }) : run(); }`);
+} else if (which === 'chromium' || MOBILE) {
   ctx = await chromium.launchPersistentContext(path.join(tmp, 'prof'), { channel: 'chromium', headless: true, viewport: VIEW, ...(MOBILE ? { isMobile: true, hasTouch: true, deviceScaleFactor: 3, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36' } : {}), args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 } else {
   const APPS = {
@@ -101,7 +108,7 @@ async function check(url) {
     P(ov.n === 2 && ov.fixed && ov.pe && !ov.hit, 'overlay could block the page: ' + JSON.stringify(ov));
     // fast-forward simulation on the real terrain
     await post(pg, { whTest: 'sim', seconds: 120 });
-    const sim = await pg.evaluate(() => { const h = document.querySelector('wh-habitat'); const v = h?.dataset.whSim; if (h) delete h.dataset.whSim; return v ? JSON.parse(v) : null; });
+    let sim = null; for (let i = 0; i < 20 && !sim; i++) { sim = await pg.evaluate(() => { const h = document.querySelector('wh-habitat'); const v = h?.dataset.whSim; if (h) delete h.dataset.whSim; return v ? JSON.parse(v) : null; }).catch(() => null); if (!sim) await sleep(500); }
     r.sim = sim;
     if (sim) {
       P(sim.nan === 0, 'NaN in sim'); P(sim.errors === 0, 'exception in sim'); P(sim.outDoc === 0, 'left the document in sim');
@@ -125,9 +132,10 @@ async function check(url) {
     if (!blank) {
       const j0 = (await stats(pg))?.cs[0]?.stat.jumps ?? 0;
       await pg.setViewportSize(MOBILE ? { width: 844, height: 390 } : { width: 900, height: 700 }); await sleep(1200);
-      const cdp = await ctx.newCDPSession(pg);
+      if (!IOS) { const cdp = await ctx.newCDPSession(pg);
       await cdp.send('Emulation.setDeviceMetricsOverride', MOBILE ? { width: 390, height: 844, deviceScaleFactor: 3, mobile: true, scale: 1.6 } : { width: Math.round(1280 / 1.5), height: Math.round(800 / 1.5), deviceScaleFactor: 1.5, mobile: false }); await sleep(1500);
-      await cdp.send('Emulation.clearDeviceMetricsOverride'); await pg.setViewportSize(VIEW); await sleep(1500);
+      await cdp.send('Emulation.clearDeviceMetricsOverride'); }
+      await pg.setViewportSize(VIEW); await sleep(1500);
       const s3 = await stats(pg); const c3 = s3?.cs[0];
       // a click/tap right on the creature must still reach the page underneath
       if (c3 && c3.alpha > 0.5 && c3.x > 2 && c3.y > 2 && c3.x < VIEW.width - 2 && c3.y < VIEW.height - 2) {

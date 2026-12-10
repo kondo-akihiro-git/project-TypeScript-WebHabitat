@@ -121,7 +121,7 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
         c.update(reduced ? step * 0.5 : step, e);
         const h = c.head;
         const on = h.x > v.x - 40 && h.x < v.x + v.w + 40 && h.y > v.y - 60 && h.y < v.y + v.h + 60;
-        if (!on && c.act !== 'drop' && c.act !== 'wait') { c.offscreen += step; if (c.offscreen > 8) { c.offscreen = 0; c.descend(e) || c.start('wait', 3); } } else c.offscreen = 0;
+        if (!on && c.act !== 'drop' && c.act !== 'wait') { c.offscreen += step; if (c.offscreen > 3) { c.offscreen = 0; c.descend(e) || c.start('wait', 1.2); } } else c.offscreen = 0;
         if (!on && c.act !== 'drop') continue;
         const segs = layout(c);
         if (__TEST__) logicMs += performance.now() - tl;
@@ -285,7 +285,7 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
               still = moved || ['sleep', 'curl', 'hidden', 'idle', 'look', 'inspect', 'wait', 'peek', 'eat', 'stretch', 'startled', 'hide', 'emerge', 'turn'].includes(c.act) ? 0 : still + 1;
               res.stuckMax = Math.max(res.stuckMax, still);
               const on = h.x > e.view.x - 40 && h.x < e.view.x + e.view.w + 40 && h.y > e.view.y - 60 && h.y < e.view.y + e.view.h + 60;
-              if (!on && c.act !== 'drop' && c.act !== 'wait') { res.offView++; c.offscreen += 1 / 30; if (c.offscreen > 8) { c.offscreen = 0; c.descend(e) || c.start('wait', 3); } } else c.offscreen = 0;
+              if (!on && c.act !== 'drop' && c.act !== 'wait') { res.offView++; c.offscreen += 1 / 30; if (c.offscreen > 8) { c.offscreen = 0; c.descend(e) || c.start('wait', 1.2); } } else c.offscreen = 0;
               res.jumps = c.stat.jumps; res.respawns = c.stat.respawns; res.turns = c.stat.turns - t0;
               if (c.alpha > 0.5) {
                 res.visible++;
