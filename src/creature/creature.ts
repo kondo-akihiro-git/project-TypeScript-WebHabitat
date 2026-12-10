@@ -102,6 +102,15 @@ export class Creature {
   placeOn(p: Platform, s: number, dir: 1 | -1) {
     this.mode = 'surface'; this.surf = { p, s: wrap(s, perim(p)) }; this.dir = dir; this.bridge = null; this.fall = null; this.retrail();
   }
+  /** Would landing on the top of p at x leave the body lying over text? */
+  private underText(p: Platform, x: number, env: Env) {
+    const y = p.y - this.R;
+    return env.plats.some(t => t.kind === 'text' && t !== p && x > t.x && x < t.x + t.w && y > t.y && y < t.y + t.h);
+  }
+  /** Is there somewhere fit to land straight below (x, y), within the window? */
+  private landingBelow(x: number, y: number, env: Env) {
+    return env.plats.some(p => p.y > y + 10 && p.y < env.view.y + env.view.h && x > p.x + 2 && x < p.x + p.w - 2 && p.y > env.view.y + this.R * 2 && !this.underText(p, x, env));
+  }
   /** Enter from above the viewport on a silk thread, landing on a visible surface. */
   descend(env: Env, x?: number): boolean {
     const v = env.view;
@@ -116,7 +125,12 @@ export class Creature {
     const score = (p: Platform) => env.rnd() / (1 + Math.abs(p.y - (v.y + v.h * 0.45)) / v.h);
     cands.sort((a, b) => score(b) - score(a));
     const p = cands[0];
-    const lx = x ?? clamp(p.x + p.w * rr(env.rnd, 0.2, 0.8), Math.max(v.x, p.x) + 10, Math.min(v.x + v.w, p.x + p.w) - 10);
+    let lx = x ?? clamp(p.x + p.w * rr(env.rnd, 0.2, 0.8), Math.max(v.x, p.x) + 10, Math.min(v.x + v.w, p.x + p.w) - 10);
+    if (this.underText(p, lx, env)) {   // look for a free spot along it; give up if the whole top is under text
+      let found = false;
+      for (let k = 0; k < 12 && !found; k++) { const t = clamp(p.x + p.w * (k + 0.5) / 12, v.x + 10, v.x + v.w - 10); if (!this.underText(p, t, env)) { lx = t; found = true; } }
+      if (!found || x !== undefined) return false;
+    }
     const y0 = Math.max(v.y - 20, p.y - 420);
     this.mode = 'drop'; this.surf = null; this.bridge = null;
     this.fall = { vy: 20, ax: lx, ay: y0 }; this.silk = { x: lx, y: y0, a: 1 };
@@ -130,7 +144,7 @@ export class Creature {
   }
 
   /** Come in from the edge of the window (bottom or a side), peeking first. */
-  enterFromEdge(env: Env): boolean {
+  enterFromEdge(env: Env, anywhere = false): boolean {
     const fr = env.frame; if (!fr || !env.caps) return false;
     const Pm = perim(fr);
     for (let k = 0; k < 8; k++) {
@@ -138,7 +152,7 @@ export class Creature {
       const side = env.rnd();
       const s = side < 0.5 ? fr.w + fr.h + rr(env.rnd, 0.1, 0.9) * fr.w : side < 0.75 ? fr.w + rr(env.rnd, 0.3, 0.9) * fr.h : 2 * fr.w + fr.h + rr(env.rnd, 0.1, 0.7) * fr.h;
       let ok = true; for (let d = 0; d <= this.bodyLen + 10 && ok; d += 6) ok = this.allowed(fr, s - d, env) && this.allowed(fr, s + d, env);
-      for (let d = -this.bodyLen; d <= this.bodyLen && ok; d += 8) { const q = perimPoint(fr, s + d, this.R); const cx = q.x + q.nx * this.R, cy = q.y + q.ny * this.R; if (env.plats.some(t => t.kind === 'text' && cx > t.x && cx < t.x + t.w && cy > t.y && cy < t.y + t.h)) ok = false; }
+      for (let d = -this.bodyLen; d <= this.bodyLen && ok && !anywhere; d += 8) { const q = perimPoint(fr, s + d, this.R); const cx = q.x + q.nx * this.R, cy = q.y + q.ny * this.R; if (env.plats.some(t => t.kind === 'text' && cx > t.x && cx < t.x + t.w && cy > t.y && cy < t.y + t.h)) ok = false; }
       if (!ok) continue;
       this.placeOn(fr, wrap(s, Pm), env.rnd() < 0.5 ? 1 : -1);
       this.alpha = 1; this.occluder = fr; this.u = 1; this.uMode = 'out'; this.stat.respawns++;
@@ -400,6 +414,8 @@ export class Creature {
     const g = this.sp.gait;
     const pulse = (1 - g.pulse) + g.pulse * 3.3 * Math.max(0, Math.sin(this.phase)) ** 1.5;
 
+    // hanging on a thread always keeps falling, whatever else asked for attention
+    if (this.mode === 'drop' && this.fall && !['drop', 'wait', 'fade'].includes(this.act)) { this.act = 'drop'; this.actT = 0; this.actDur = 99; }
     switch (this.act) {
       case 'walk': {
         const sf = this.surf; if (!sf || this.mode !== 'surface') { this.start('idle', 1); break; }
@@ -459,7 +475,7 @@ export class Creature {
         break;
       }
       case 'fade': { this.speed = 0; this.alpha = Math.max(0, 1 - this.actT / this.actDur); if (this.actT >= this.actDur) { this.alpha = 0; this.start('wait', rr(rnd, 1, 3)); } break; }
-      case 'wait': if (this.actT >= this.actDur && !((env.frame && rnd() < 0.4 && this.enterFromEdge(env)) || this.descend(env) || this.enterFromEdge(env))) { this.actT = 0; this.actDur = 1.5; } break;
+      case 'wait': if (this.actT >= this.actDur && !((env.frame && rnd() < 0.4 && this.enterFromEdge(env)) || this.descend(env) || this.enterFromEdge(env) || ((this.data.tries = (this.data.tries ?? 0) + 1) > 3 && this.enterFromEdge(env, true)))) { this.actT = 0; this.actDur = 1.5; } break;   // a page that is text from edge to edge: just peek in at the window edge
       case 'look': case 'inspect': case 'stretch': default: {
         this.speed *= 0.85;
         if (this.act === 'stretch') { const f = this.actT / this.actDur; this.stretchT = f < 0.55 ? 0.18 : 0; this.headLiftT = f < 0.55 ? 0.4 : 0; }
@@ -481,11 +497,11 @@ export class Creature {
     // last resort: if it keeps ending up over text, let itself down on a thread to somewhere else
     const coveringNow = !tuckedBehind && this.mode === 'surface' && this.act !== 'wait' && this.coversText(env);
     this.coverLong = coveringNow ? this.coverLong + dt : Math.max(0, this.coverLong - dt * 0.5);
-    if (this.coverLong > 6 && this.mode === 'surface' && this.surf && !['hide', 'hidden', 'peek', 'emerge', 'fade'].includes(this.act)) { this.coverLong = 0; this.goalS = null; this.pendingEdge = null; this.plan = null; if (this.surf.p.kind === 'frame') this.start('hide', 2.5, { leave: true }); else if (this.head.ny < -0.5) this.start('fade', 1.2); else this.letGo(); }
+    if (this.coverLong > 6 && this.mode === 'surface' && this.surf && !['hide', 'hidden', 'peek', 'emerge', 'fade'].includes(this.act)) { this.coverLong = 0; this.goalS = null; this.pendingEdge = null; this.plan = null; if (this.surf.p.kind === 'frame') this.start('hide', 2.5, { leave: true }); else if (this.head.ny < -0.5 || !this.landingBelow(this.head.x, this.head.y, env)) this.start('fade', 1.2); else this.letGo(); }
     if ((resting || walkingOver) && coveringNow) this.textCover += resting ? dt : dt * 0.5; else this.textCover = Math.max(0, this.textCover - dt * 2);
     if (this.textCover > 2.5 && this.mode === 'surface' && this.surf && ['idle', 'look', 'inspect', 'stretch', 'curl', 'sleep', 'startled'].includes(this.act)) { this.textCover = 0; this.startLocalWalk(env); }
     else if (this.textCover > 3 && walkingOver) { this.textCover = 0; this.goalS = null; this.pendingEdge = null; this.plan = null; this.start('idle', 0.3); }
-    else if (this.textCover > 3 && onFrameNow && !['hide', 'hidden', 'peek', 'emerge'].includes(this.act)) { this.textCover = 0; this.goalS = null; this.pendingEdge = null; this.plan = null; this.start('hide', 2.5, { leave: true }); }
+    else if (this.textCover > 1.5 && onFrameNow && !['hide', 'hidden', 'peek', 'emerge'].includes(this.act)) { this.textCover = 0; this.goalS = null; this.pendingEdge = null; this.plan = null; this.start('hide', 2.5, { leave: true }); }
     this.updateParams(dt, env);
     this.push();
     for (const k of [this.head.x, this.head.y]) if (!Number.isFinite(k)) { this.stat.nan++; this.descend(env); }
@@ -539,7 +555,7 @@ export class Creature {
 
   private stepDrop(dt: number, env: Env) {
     const f = this.fall!; const h = this.head; const py = h.y;
-    const vmax = 150 * this.scale;
+    const vmax = 240 * this.scale;
     f.vy = Math.min(vmax, f.vy + 420 * dt);
     h.y += f.vy * dt;
     if (this.silk) { this.silk.a = 1; }
