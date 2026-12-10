@@ -1,0 +1,12 @@
+{
+  "name": "web-habitat",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node scripts/test.mjs",
+    "zip": "node scripts/build.mjs --zip"
+  },
+  "devDependencies": { "esbuild": "^0.24.0" }
+}

@@ -1,0 +1,10 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>ご購入ありがとうございます</title><link rel="stylesheet" href="style.css">
+<main><h1>ご購入ありがとうございます</h1><div class="card" id="out">ライセンスを確認しています…</div>
+<p>拡張機能のポップアップにキーを貼り付けて「認証する」を押してください。</p></main>
+<script>
+const API='https://api.web-habitat.example';
+const sid=new URLSearchParams(location.search).get('session_id');
+fetch(API+'/license/claim',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({session_id:sid})}).then(r=>r.json()).then(j=>{
+ const o=document.getElementById('out'); o.textContent=j.key?('ライセンスキー：'+j.key):'決済の確認が取れませんでした。少し待ってからこのページを再読み込みしてください。';
+}).catch(()=>{document.getElementById('out').textContent='通信に失敗しました。再読み込みしてください。'});
+</script></html>

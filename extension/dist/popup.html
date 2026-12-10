@@ -1,0 +1,26 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>Web Habitat</title>
+<style>
+:root{color-scheme:light dark;font:14px/1.5 system-ui,-apple-system,"Hiragino Sans",sans-serif}
+body{width:300px;margin:0;padding:14px;background:#f6f8f1;color:#1f2a14}
+@media (prefers-color-scheme:dark){body{background:#1b2114;color:#e8efdc}}
+h1{font-size:15px;margin:0 0 10px;display:flex;gap:8px;align-items:center}
+.row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-top:1px solid #8883}
+button,input{font:inherit}button{border:0;border-radius:8px;padding:7px 12px;background:#5d8a2a;color:#fff;cursor:pointer}
+button.ghost{background:#8882;color:inherit}.badge{font-size:11px;padding:2px 7px;border-radius:9px;background:#5d8a2a;color:#fff}.badge.free{background:#8886}
+input[type=text]{width:100%;box-sizing:border-box;padding:7px;border-radius:8px;border:1px solid #8886;background:transparent;color:inherit}
+small{opacity:.7}#msg{min-height:1.4em;font-size:12px}.welcome{background:#5d8a2a22;padding:8px 10px;border-radius:8px;margin-bottom:10px;display:none}
+</style></head><body>
+<div class="welcome" id="welcome">ようこそ。ページに小さな芋虫が住み始めます。下の「このページで試す」を押してください。</div>
+<h1>🐛 Web Habitat <span class="badge free" id="plan">無料版</span></h1>
+<div class="row"><span>生き物を表示</span><input type="checkbox" id="enabled"></div>
+<div class="row"><span>表示範囲</span><select id="scope"><option value="site">このサイトだけ</option><option value="all">すべてのサイト</option></select></div>
+<div class="row"><span>このサイトでは隠す</span><input type="checkbox" id="hideHere"></div>
+<div class="row"><span>キャラクター</span><select id="char"><option>芋虫</option></select></div>
+<div class="row"><button id="try">このページで試す</button><small id="host"></small></div>
+<div id="lic" style="border-top:1px solid #8883;padding-top:8px">
+  <div id="buyBox"><button id="buy">780円で有料版を購入</button> <small>買い切り</small></div>
+  <div style="margin-top:8px"><input type="text" id="key" placeholder="ライセンスキー WH-XXXXX-XXXXX-XXXXX-XXXXX"><div style="margin-top:6px"><button class="ghost" id="act">認証する</button></div></div>
+  <div id="msg"></div>
+</div>
+<div class="row"><a href="#" id="opts"><small>サポート・プライバシー</small></a></div>
+<script src="popup.js"></script></body></html>

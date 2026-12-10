@@ -1,0 +1,11 @@
+name = "web-habitat-api"
+main = "worker.ts"
+compatibility_date = "2026-01-01"
+[vars]
+SITE_URL = "https://web-habitat.example"   # TODO: real domain
+PRICE_JPY = "780"
+MAX_ACTIVATIONS = "5"
+[[d1_databases]]
+binding = "DB"
+database_name = "web-habitat"
+database_id = "REPLACE_AFTER_wrangler_d1_create"
