@@ -11,23 +11,42 @@ const require = createRequire('/Users/aki/開発中/kanji-warikan/package.json')
 const { chromium } = require('playwright-core');
 
 const [, , which = 'chromium', concA = '6', limA = '9999', offA = '0'] = process.argv;
-const EXT = path.resolve('build-test/ext');
+const EXT = path.resolve(process.env.EXT || 'build-test/ext');
 const sites = readFileSync(process.env.SITES || 'tests/sites.txt', 'utf8').split(/\s+/).filter(Boolean).slice(+offA, +offA + +limA);
 mkdirSync('tests/results', { recursive: true }); mkdirSync(`tests/shots/${which}`, { recursive: true });
 const out = process.env.OUT || `tests/results/${which}.jsonl`; if (+offA === 0) writeFileSync(out, '');
 const tmp = mkdtempSync(path.join(os.tmpdir(), 'wh500-'));
-const VIEW = { width: 1280, height: 800 };
+const MOBILE = which === 'mobile';
+const VIEW = MOBILE ? { width: 390, height: 844 } : { width: 1280, height: 800 };
 
 let browser, ctx, proc;
-if (which === 'chromium') {
-  ctx = await chromium.launchPersistentContext(path.join(tmp, 'prof'), { channel: 'chromium', headless: true, viewport: VIEW, args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
+if (which === 'chromium' || MOBILE) {
+  ctx = await chromium.launchPersistentContext(path.join(tmp, 'prof'), { channel: 'chromium', headless: true, viewport: VIEW, ...(MOBILE ? { isMobile: true, hasTouch: true, deviceScaleFactor: 3, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36' } : {}), args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
 } else {
-  const exe = which === 'chrome' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser';
-  const port = which === 'chrome' ? 9341 : 9342;
-  proc = spawn(exe, [`--user-data-dir=${tmp}/prof`, `--remote-debugging-port=${port}`, '--enable-unsafe-extension-debugging', '--headless=new', '--no-first-run', '--no-default-browser-check', `--window-size=${VIEW.width},${VIEW.height}`, 'about:blank'], { stdio: 'ignore' });
-  for (let i = 0; i < 30 && !browser; i++) { await new Promise(r => setTimeout(r, 500)); browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`).catch(() => null); }
+  const APPS = {
+    chrome: 'Google Chrome.app/Contents/MacOS/Google Chrome', brave: 'Brave Browser.app/Contents/MacOS/Brave Browser', edge: 'Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+    opera: 'Opera.app/Contents/MacOS/Opera', operagx: 'Opera GX.app/Contents/MacOS/Opera', vivaldi: 'Vivaldi.app/Contents/MacOS/Vivaldi', arc: 'Arc.app/Contents/MacOS/Arc',
+    yandex: 'Yandex.app/Contents/MacOS/Yandex', whale: 'Whale.app/Contents/MacOS/Whale', comet: 'Comet.app/Contents/MacOS/Comet', ungoogled: 'Chromium.app/Contents/MacOS/Chromium',
+    helium: 'Helium.app/Contents/MacOS/Helium', dia: 'Dia.app/Contents/MacOS/Dia', ecosia: 'Ecosia.app/Contents/MacOS/Ecosia',
+  };
+  const exe = '/Applications/' + APPS[which];
+  const port = 9300 + Object.keys(APPS).indexOf(which);
+  const headless = process.env.HEADFUL ? [] : ['--headless=new'];
+  const launch = async (extra) => {
+    proc = spawn(exe, [`--user-data-dir=${tmp}/prof`, `--remote-debugging-port=${port}`, '--enable-unsafe-extension-debugging', ...headless, '--no-first-run', '--no-default-browser-check', `--window-size=${VIEW.width},${VIEW.height}`, '--window-position=40,40', ...extra, 'about:blank'], { stdio: 'ignore' });
+    for (let i = 0; i < 40 && !browser; i++) { await new Promise(r => setTimeout(r, 500)); browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`).catch(() => null); }
+  };
+  await launch([]);
+  if (!browser) { console.log('NO-CDP: browser did not open a debugging port'); process.exit(3); }
   const s = await browser.newBrowserCDPSession();
-  console.log('loadUnpacked', JSON.stringify(await s.send('Extensions.loadUnpacked', { path: EXT })));
+  const lu = await s.send('Extensions.loadUnpacked', { path: EXT }).catch(e => ({ error: String(e).split('\n')[0] }));
+  console.log('loadUnpacked', JSON.stringify(lu));
+  if (lu.error) {
+    // older engines: the command-line switch still works there
+    await browser.close().catch(() => {}); proc.kill(); browser = null; await new Promise(r => setTimeout(r, 1500));
+    await launch([`--load-extension=${EXT}`, `--disable-extensions-except=${EXT}`]);
+    console.log('fallback --load-extension', !!browser);
+  }
   ctx = browser.contexts()[0];
 }
 const ver = browser ? browser.version() : ctx.browser()?.version?.() ?? 'chromium';
@@ -39,7 +58,7 @@ const post = (pg, m) => pg.evaluate(m => postMessage(m, '*'), m).catch(() => {})
 
 async function check(url) {
   const r = { url, ok: false, problems: [], notes: [] };
-  const pg = await ctx.newPage(); await pg.setViewportSize(VIEW).catch(() => {});
+  const pg = await ctx.newPage(); await pg.setViewportSize(VIEW).catch(() => {}); if (process.env.HEADFUL) await pg.bringToFront().catch(() => {});
   const extErrs = [];
   pg.on('console', m => { if (m.type() === 'error' && /^chrome-extension:/.test(m.location()?.url || '') ) extErrs.push(m.text().slice(0, 200)); });
   pg.on('pageerror', e => { if (/chrome-extension:/.test(e.stack || '')) extErrs.push(String(e).slice(0, 200)); });
@@ -88,6 +107,12 @@ async function check(url) {
       P(sim.nan === 0, 'NaN in sim'); P(sim.errors === 0, 'exception in sim'); P(sim.outDoc === 0, 'left the document in sim');
       P(sim.inAvoid === 0, `crawled over input zone in sim (${sim.inAvoid} frames)`); P(sim.jumps === 0, `teleport in sim (${sim.jumps})`);
       P(sim.stuckMax < 30 * 20, 'stuck in a moving state for >20s');
+      P(sim.gaps === 0, `body broke apart (${sim.gaps} frames)`);
+      if (sim.visible > 300) {
+        P(sim.coverMax < 30 * 10, `lay over text for ${Math.round(sim.coverMax / 30)}s in a row`);
+        P(sim.textCover / sim.visible < 0.2, `over text ${Math.round(100 * sim.textCover / sim.visible)}% of the time`);
+        P(sim.turns <= 8, `turned back ${sim.turns} times in 2 min`);
+      }
     } else if (!blank) P(false, 'sim did not run');
     // live: scroll away and come back into view
     if (!blank && info.h > VIEW.height * 2.2) {
@@ -99,11 +124,16 @@ async function check(url) {
     // resize + zoom: no teleport, still on a real element afterwards
     if (!blank) {
       const j0 = (await stats(pg))?.cs[0]?.stat.jumps ?? 0;
-      await pg.setViewportSize({ width: 900, height: 700 }); await sleep(1200);
+      await pg.setViewportSize(MOBILE ? { width: 844, height: 390 } : { width: 900, height: 700 }); await sleep(1200);
       const cdp = await ctx.newCDPSession(pg);
-      await cdp.send('Emulation.setDeviceMetricsOverride', { width: Math.round(1280 / 1.5), height: Math.round(800 / 1.5), deviceScaleFactor: 1.5, mobile: false }); await sleep(1500);
+      await cdp.send('Emulation.setDeviceMetricsOverride', MOBILE ? { width: 390, height: 844, deviceScaleFactor: 3, mobile: true, scale: 1.6 } : { width: Math.round(1280 / 1.5), height: Math.round(800 / 1.5), deviceScaleFactor: 1.5, mobile: false }); await sleep(1500);
       await cdp.send('Emulation.clearDeviceMetricsOverride'); await pg.setViewportSize(VIEW); await sleep(1500);
       const s3 = await stats(pg); const c3 = s3?.cs[0];
+      // a click/tap right on the creature must still reach the page underneath
+      if (c3 && c3.alpha > 0.5 && c3.x > 2 && c3.y > 2 && c3.x < VIEW.width - 2 && c3.y < VIEW.height - 2) {
+        const hit = await pg.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName, [c3.x, c3.y]);
+        P(hit !== 'WH-HABITAT', 'the creature catches clicks/taps');
+      }
       P(c3 && c3.stat.jumps === j0, `teleport during resize/zoom (${j0}->${c3?.stat.jumps} ${c3?.stat.why})`);
       P(!c3 || c3.mode !== 'surface' || c3.onReal !== false, 'not on its element after resize/zoom');
       P(s3 && s3.errors === 0, 'errors after resize/zoom');
@@ -118,7 +148,9 @@ async function check(url) {
       const s4 = await stats(pg);
       r.fp95 = s4?.fp95; r.food = s4?.food;
       P(s4 && s4.errors === 0, 'errors with text layer/feeding: ' + JSON.stringify(s4?.errs?.slice(0, 2)));
-      P(!s4 || s4.fp95 < 12, `slow frames (p95 ${s4?.fp95?.toFixed(1)}ms)`);
+      r.lp95 = s4?.lp95;
+      // our own per-frame work (movement + body layout); drawing time depends on the machine/GPU and window state, so it is only recorded
+      P(!s4 || s4.lp95 < 4, `slow frame logic (p95 ${s4?.lp95?.toFixed(2)}ms)`);
     }
     const sc = await pg.evaluate(async () => { const y = scrollY; scrollBy(0, 300); await new Promise(r => setTimeout(r, 300)); return scrollY !== y || document.documentElement.scrollHeight <= innerHeight + 5; }).catch(() => true);
     if (!sc) {

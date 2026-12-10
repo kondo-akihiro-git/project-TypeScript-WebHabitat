@@ -1,5 +1,5 @@
 export interface Rect { x: number; y: number; w: number; h: number }
-export type Kind = 'box' | 'text' | 'media' | 'button';
+export type Kind = 'box' | 'text' | 'media' | 'button' | 'frame';   // frame = the browser window's own edges (walked on from the inside)
 /** A surface the creature can grip: something visible (border, background, image, or a block of text). Document coords. */
 export interface Platform extends Rect {
   id: number; kind: Kind;

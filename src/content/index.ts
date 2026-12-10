@@ -46,10 +46,22 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let resizingUntil = 0;
-  const frameTimes: number[] = [];
+  const frameTimes: number[] = [], logicTimes: number[] = [];
+  let logicMs = 0;
 
   const species = () => speciesById(eff.species);
-  const scale = () => SIZE_SCALE[eff.size] ?? 1;
+  // phones: the page is seen whole on a small screen, so the creature is a touch bigger there
+  const phone = () => matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, screen.width || innerWidth) < 700;
+  const scale = () => (SIZE_SCALE[eff.size] ?? 1) * (phone() ? 1.15 : 1);
+  let frameP: Platform | null = null;
+  function updateFrame() {
+    const R = creatures[0]?.R ?? species().radii[0] * scale();
+    const nu: Platform = { id: -7, kind: 'frame', solid: false, backOK: false, el: null, x: scrollX + R, y: scrollY + R, w: Math.max(10, innerWidth - 2 * R), h: Math.max(10, innerHeight - 2 * R) };
+    const old = frameP;
+    if (old && Math.abs(old.x - nu.x) < 0.01 && Math.abs(old.y - nu.y) < 0.01 && Math.abs(old.w - nu.w) < 0.01 && Math.abs(old.h - nu.h) < 0.01) return;
+    frameP = nu; byId.set(nu.id, nu);
+    if (old) for (const c of creatures) c.frameChanged(old, nu);
+  }
   const palette = () => { const sp = species(); return sp.palettes.find(p => p.id === eff.palette && (!p.premium || caps.customize)) ?? sp.palettes[0]; };
   const view = (): Rect => ({ x: scrollX, y: scrollY, w: innerWidth, h: innerHeight });
   const docSize = () => ({ w: Math.max(document.documentElement.scrollWidth, innerWidth), h: Math.max(document.documentElement.scrollHeight, innerHeight) });
@@ -60,14 +72,14 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
     return {
       plats, byId, graph, avoid, docW: d.w, docH: d.h, view: view(),
       mouse: mouse.t > performance.now() - 500 ? { x: mouse.x + scrollX, y: mouse.y + scrollY, speed: mouse.speed } : null,
-      caps, weights: profile.weights, claimed, rnd, textLayer: eff.textLayer, food, resizing: performance.now() < resizingUntil,
+      caps, weights: profile.weights, claimed, rnd, textLayer: eff.textLayer, food, resizing: performance.now() < resizingUntil, frame: frameP,
     };
   }
 
   function rescan() {
     prevRects = new Map(plats.map(p => [p.id, { x: p.x, y: p.y, w: p.w, h: p.h }]));
     const r = scan(profile, document, [front.host, back.host], document.activeElement);
-    plats = r.plats; avoid = r.avoid; scanMs = r.ms; byId = new Map(plats.map(p => [p.id, p]));
+    plats = r.plats; avoid = r.avoid; scanMs = r.ms; byId = new Map(plats.map(p => [p.id, p])); if (frameP) byId.set(frameP.id, frameP);
     const reach = Math.max(14, (creatures[0]?.bodyLen ?? 60 * scale()) * 0.55);
     graph = buildGraph(plats, avoid, reach);
     const e = env();
@@ -99,17 +111,20 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
       // clear only what was drawn last frame
       for (const L of [front, back]) { L.ctx.setTransform(dpr, 0, 0, dpr, 0, 0); for (const [x, y, w, h] of L.dirty) L.ctx.clearRect(x, y, w, h); L.dirty = []; }
       if (document.fullscreenElement) return;
+      updateFrame();
       const e = env();
       mouse.speed *= 0.85;
       stepFood(step, e);
       const v = e.view;
       for (const c of creatures) {
+        const tl = performance.now();
         c.update(reduced ? step * 0.5 : step, e);
         const h = c.head;
         const on = h.x > v.x - 40 && h.x < v.x + v.w + 40 && h.y > v.y - 60 && h.y < v.y + v.h + 60;
         if (!on && c.act !== 'drop' && c.act !== 'wait') { c.offscreen += step; if (c.offscreen > 8) { c.offscreen = 0; c.descend(e) || c.start('wait', 3); } } else c.offscreen = 0;
         if (!on && c.act !== 'drop') continue;
         const segs = layout(c);
+        if (__TEST__) logicMs += performance.now() - tl;
         const L = wantsBack(c, segs, eff.textLayer) ? back : front;
         if (__TEST__) (c as any).canvas = L === back ? 'back' : 'front';
         if (food && c.id === 1) { drawFood(front.ctx, c, food, scrollX, scrollY); const m = 20 * c.scale; front.dirty.push([food.x - scrollX - m, food.y - scrollY - m, 2 * m, 2 * m]); }
@@ -124,7 +139,7 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
       errors++; if (__TEST__) (W.__whErrors ??= []).push(String((err as any)?.stack || err).slice(0, 300));
       if (errors > 20) stop();          // never keep failing inside someone's page
     }
-    if (__TEST__) { frameTimes.push(performance.now() - t0); if (frameTimes.length > 300) frameTimes.shift(); }
+    if (__TEST__) { frameTimes.push(performance.now() - t0); logicTimes.push(logicMs); logicMs = 0; if (frameTimes.length > 300) { frameTimes.shift(); logicTimes.shift(); } }
   }
 
   function stepFood(dt: number, e: Env) {
@@ -176,6 +191,8 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
     mouse.x = e.clientX; mouse.y = e.clientY; mouse.t = now;
   };
   const onCtx = (e: MouseEvent) => { lastCtx = { x: e.clientX, y: e.clientY }; };
+  // on phones a tap right next to it makes it flinch (the tap itself still goes to the page)
+  const onDown = (e: PointerEvent) => { if (e.pointerType !== 'mouse') { mouse = { x: e.clientX, y: e.clientY, speed: 1500, t: performance.now() }; } };
   const onVis = () => { if (document.hidden) stopLoop(); else startLoop(); };
   const onResize = () => { resize(); resizingUntil = performance.now() + 300; schedule(120); };
   const onScroll = () => { if (Math.abs(scrollY - lastScanY) > innerHeight * 0.6 && performance.now() - lastScan > 400) schedule(150); };
@@ -189,6 +206,7 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
     ro.observe(document.documentElement); if (document.body) ro.observe(document.body);
     addEventListener('mousemove', onMouse, { passive: true, capture: true });
     addEventListener('contextmenu', onCtx, { passive: true, capture: true });
+    addEventListener('pointerdown', onDown, { passive: true, capture: true });
     addEventListener('resize', onResize); addEventListener('scroll', onScroll, { passive: true });
     addEventListener('focusin', onFocus); addEventListener('focusout', onFocus);
     document.addEventListener('visibilitychange', onVis);
@@ -197,7 +215,7 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
   }
   function stop() {
     stopLoop(); mo.disconnect(); ro.disconnect(); clearTimeout(timer);
-    removeEventListener('mousemove', onMouse, true); removeEventListener('contextmenu', onCtx, true);
+    removeEventListener('mousemove', onMouse, true); removeEventListener('contextmenu', onCtx, true); removeEventListener('pointerdown', onDown, true);
     removeEventListener('resize', onResize); removeEventListener('scroll', onScroll);
     removeEventListener('focusin', onFocus); removeEventListener('focusout', onFocus);
     document.removeEventListener('visibilitychange', onVis);
@@ -225,7 +243,8 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
       const v = view();
       const cs = creatures.map(c => {
         let onReal = null as null | boolean;
-        if (c.mode === 'surface' && c.surf) {
+        if (c.mode === 'surface' && c.surf?.p.kind === 'frame') onReal = true;   // the window edge itself
+        else if (c.mode === 'surface' && c.surf) {
           const p = c.surf.p; const q = perimPoint(p, c.surf.s, c.R);
           const ix = q.x - q.nx * 2 - scrollX, iy = q.y - q.ny * 2 - scrollY;   // a point just inside the surface
           onReal = !!p.el && p.el.isConnected && (ix < 0 || iy < 0 || ix > innerWidth || iy > innerHeight ? true :
@@ -233,8 +252,8 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
         }
         return { act: c.act, mode: c.mode, x: Math.round(c.head.x - v.x), y: Math.round(c.head.y - v.y), alpha: +c.alpha.toFixed(2), onReal, kind: c.surf?.p.kind, stat: c.stat, u: +c.u.toFixed(2), layer: c.occluder ? c.occluder.kind : null, canvas: (c as any).canvas, segs: d0(c), blockedBy: avoid.find(a => c.head.x + c.head.nx * c.R > a.x && c.head.x + c.head.nx * c.R < a.x + a.w && c.head.y + c.head.ny * c.R > a.y && c.head.y + c.head.ny * c.R < a.y + a.h) ?? null, avoidWhy: (avoid as any).why };
       });
-      const ft = [...frameTimes].sort((a, b) => a - b);
-      front.host.dataset.whStats = JSON.stringify({ n: creatures.length, plats: plats.length, edges: [...graph.values()].reduce((a, b) => a + b.length, 0), avoid: avoid.length, scanMs: Math.round(scanMs), fp50: ft[ft.length >> 1] ?? 0, fp95: ft[Math.floor(ft.length * 0.95)] ?? 0, errors, errs: W.__whErrors ?? [], cs, food: food ? { landed: !!food.landed, left: food.left } : null, profile: profile.id });
+      const ft = [...frameTimes].sort((a, b) => a - b), lt = [...logicTimes].sort((a, b) => a - b);
+      front.host.dataset.whStats = JSON.stringify({ n: creatures.length, plats: plats.length, edges: [...graph.values()].reduce((a, b) => a + b.length, 0), avoid: avoid.length, scanMs: Math.round(scanMs), fp50: ft[ft.length >> 1] ?? 0, fp95: ft[Math.floor(ft.length * 0.95)] ?? 0, lp95: lt[Math.floor(lt.length * 0.95)] ?? 0, errors, errs: W.__whErrors ?? [], cs, food: food ? { landed: !!food.landed, left: food.left } : null, profile: profile.id });
     };
     setInterval(report, 250);
     addEventListener('message', ev => {
@@ -250,8 +269,10 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
       if (d.whTest === 'size') { settings.size = d.value; eff = effective(settings, caps); for (const c of creatures) c.setScale(scale()); }
       if (d.whTest === 'sim') {
         // fast-forward the simulation against this page's real terrain and collect invariants
-        const e = env(); const res = { frames: 0, nan: 0, outDoc: 0, inAvoid: 0, offView: 0, jumps: 0, acts: {} as Record<string, number>, stuckMax: 0, respawns: 0, errors: 0 };
+        const e = env(); const res = { frames: 0, nan: 0, outDoc: 0, inAvoid: 0, offView: 0, jumps: 0, acts: {} as Record<string, number>, stuckMax: 0, respawns: 0, errors: 0, gaps: 0, textCover: 0, coverRun: 0, coverMax: 0, turns: 0, moving: 0, onFrame: 0, visible: 0 };
+        const t0 = creatures[0]?.stat.turns ?? 0;
         let still = 0, lx = 0, ly = 0;
+        const fr0 = frameP;
         for (let i = 0; i < d.seconds * 30; i++) {
           try {
             for (const c of creatures) {
@@ -265,7 +286,16 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
               res.stuckMax = Math.max(res.stuckMax, still);
               const on = h.x > e.view.x - 40 && h.x < e.view.x + e.view.w + 40 && h.y > e.view.y - 60 && h.y < e.view.y + e.view.h + 60;
               if (!on && c.act !== 'drop' && c.act !== 'wait') { res.offView++; c.offscreen += 1 / 30; if (c.offscreen > 8) { c.offscreen = 0; c.descend(e) || c.start('wait', 3); } } else c.offscreen = 0;
-              res.jumps = c.stat.jumps; res.respawns = c.stat.respawns;
+              res.jumps = c.stat.jumps; res.respawns = c.stat.respawns; res.turns = c.stat.turns - t0;
+              if (c.alpha > 0.5) {
+                res.visible++;
+                if (c.act === 'walk' || c.act === 'cross') res.moving++;
+                if (c.surf?.p.kind === 'frame') res.onFrame++;
+                const sg = layout(c);
+                for (let k = 1; k < sg.length; k++) if (Math.hypot(sg[k].x - sg[k - 1].x, sg[k].y - sg[k - 1].y) > 0.9 * (sg[k].r + sg[k - 1].r)) { res.gaps++; break; }
+                const behind = c.u > 0.3 && c.occluder?.kind === 'text' && eff.textLayer === 'behind';
+                if (!behind && c.coversText(e)) { const k = c.act + '/' + (c.surf?.p.kind ?? c.mode); (res as any).coverActs ??= {}; (res as any).coverActs[k] = ((res as any).coverActs[k] ?? 0) + 1; res.textCover++; res.coverRun++; res.coverMax = Math.max(res.coverMax, res.coverRun); } else res.coverRun = 0;
+              }
             }
           } catch (err) { res.errors++; (W.__whErrors ??= []).push(String((err as any)?.stack || err).slice(0, 300)); }
         }

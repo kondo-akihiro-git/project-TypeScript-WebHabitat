@@ -8,6 +8,15 @@ const N = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 
 /** Surface point + outward normal at perimeter position s. Corners are rounded with radius r so the body swings around them. */
 export function perimPoint(p: Rect, s: number, r: number): Pt & { edge: number } {
+  if ((p as any).kind === 'frame') {
+    // the window frame is walked on from the inside: p is the window inset by r, so the body centre runs along p
+    // and the normal points into the window (floor = bottom edge, ceiling = top edge)
+    const q = outer(p, s, r);
+    return { x: q.x + q.nx * r, y: q.y + q.ny * r, nx: -q.nx, ny: -q.ny, edge: q.edge };
+  }
+  return outer(p, s, r);
+}
+function outer(p: Rect, s: number, r: number): Pt & { edge: number } {
   const P = perim(p); s = wrap(s, P);
   const C = [0, p.w, p.w + p.h, 2 * p.w + p.h];
   const CP = [[p.x, p.y], [p.x + p.w, p.y], [p.x + p.w, p.y + p.h], [p.x, p.y + p.h]];

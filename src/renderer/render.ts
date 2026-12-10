@@ -18,6 +18,11 @@ export function layout(c: Creature): Seg[] {
     const off = r + lift - pen * r * 2.7;
     segs.push({ x: p.x + p.nx * off, y: p.y + p.ny * off, nx: p.nx, ny: p.ny, tx: 0, ty: 0, r, lift, pen, gx: p.x, gy: p.y });
   }
+  // a caterpillar is one connected body: neighbouring rings always overlap, whatever the path did (sharp corners, re-aimed bridges, resizes)
+  for (let i = 1; i < N; i++) {
+    const a = segs[i - 1], b = segs[i], d = Math.hypot(b.x - a.x, b.y - a.y), max = 0.85 * (a.r + b.r);
+    if (d > max) { const k = max / d; b.x = a.x + (b.x - a.x) * k; b.y = a.y + (b.y - a.y) * k; }
+  }
   for (let i = 0; i < N; i++) {
     const a = segs[Math.max(0, i - 1)], b = segs[Math.min(N - 1, i + 1)];
     const tx = a.x - b.x, ty = a.y - b.y, l = Math.hypot(tx, ty) || 1;

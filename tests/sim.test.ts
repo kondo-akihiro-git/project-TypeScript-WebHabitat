@@ -85,3 +85,32 @@ test('turning right after a resize does not jump (trail keeps per-point position
   for (let i = 0; i < 60; i++) c.update(1 / 30, e);
   assert.equal(c.stat.jumps, 0, c.stat.why);
 });
+
+import { layout } from '../src/renderer/render';
+test('behaviour quality: mostly crawling, few turn-backs, body never breaks apart, does not sit on text, uses window edges', () => {
+  const e = world(); const R = CATERPILLAR.radii[0];
+  e.frame = { id: -7, kind: 'frame', solid: false, backOK: false, el: null, x: R, y: R, w: 900 - 2 * R, h: 900 - 2 * R };
+  e.byId.set(-7, e.frame);
+  // a text-heavy page: a column of paragraphs
+  for (let k = 0; k < 6; k++) { const t = P(20 + k, 600, 450 + k * 70, 260, 50, 'text', false); e.plats.push(t); e.byId.set(t.id, t); }
+  e.graph = buildGraph(e.plats, e.avoid, 33);
+  const c = new Creature(CATERPILLAR, 1, 1, Math.random); c.descend(e);
+  let frames = 0, vis = 0, moving = 0, cover = 0, run = 0, runMax = 0, gaps = 0, onFrame = 0;
+  for (let i = 0; i < 30 * 60 * 30; i++) {
+    c.update(1 / 30, e); frames++;
+    if (c.act === 'wait' && c.actT > 2) c.descend(e);
+    if (c.alpha < 0.5) continue; vis++;
+    if (c.act === 'walk' || c.act === 'cross') moving++;
+    if (c.surf?.p.kind === 'frame') onFrame++;
+    const sg = layout(c);
+    for (let k = 1; k < sg.length; k++) if (Math.hypot(sg[k].x - sg[k - 1].x, sg[k].y - sg[k - 1].y) > 0.9 * (sg[k].r + sg[k - 1].r)) { gaps++; break; }
+    if (c.coversText(e) && !(c.u > 0.3 && c.occluder?.kind === 'text')) { cover++; run++; runMax = Math.max(runMax, run); } else run = 0;
+  }
+  const mins = 30, info = JSON.stringify({ moving: moving / vis, cover: cover / vis, runMax: runMax / 30, turnsPerMin: c.stat.turns / mins, onFrame: onFrame / vis, gaps });
+  assert.equal(gaps, 0, 'body broke apart ' + info);
+  assert.ok(moving / vis > 0.4, 'not crawling enough ' + info);
+  assert.ok(c.stat.turns / mins < 4, 'turns back too often ' + info);
+  assert.ok(cover / vis < 0.15 && runMax / 30 < 8, 'sits on text too much ' + info);
+  assert.ok(onFrame > 0, 'never used the window edges ' + info);
+  console.log('quality', info);
+});

@@ -1,7 +1,8 @@
 import type { Platform, Rect, Caps, Pt, TextLayer } from '../shared/types';
 import type { SpeciesDef } from '../species/types';
 import { perim, perimPoint, wrap, remapS } from '../world/geom';
-import { route, type Graph, type Edge } from '../world/graph';
+import { route, closest, type Graph, type Edge } from '../world/graph';
+import { sOf, contains } from '../world/geom';
 
 export interface PathPt extends Pt { l: number; pid: number; s: number }
 export interface Food { x: number; y: number; vy: number; landed: { p: Platform; s: number } | null; left: number; born: number; id: number }
@@ -11,6 +12,7 @@ export interface Env {
   mouse: { x: number; y: number; speed: number } | null;
   caps: Caps; weights: Record<string, number>; claimed: Set<number>; rnd: () => number;
   textLayer: TextLayer; food: Food | null; resizing: boolean;
+  frame: Platform | null;      // the window edges, inset by the body radius (walkable from the inside)
 }
 
 export const GAP = 0.33;
@@ -42,7 +44,8 @@ export class Creature {
   look = { x: 0, y: 0 }; lookT = { x: 0, y: 0 }; lookIn = 0;
   ant = [{ a: 0, v: 0 }, { a: 0, v: 0 }];
   // test/diagnostic counters
-  stat = { jumps: 0, respawns: 0, blockedTurns: 0, nan: 0, why: '' };
+  stat = { jumps: 0, respawns: 0, blockedTurns: 0, nan: 0, why: '', turns: 0 };
+  textCover = 0;   // seconds the body has been lying over text while not walking
 
   constructor(sp: SpeciesDef, scale: number, id: number, rnd: () => number) {
     this.sp = sp; this.id = id; this.seed = Math.floor(rnd() * 1e9);
@@ -126,6 +129,25 @@ export class Creature {
     return true;
   }
 
+  /** Come in from the edge of the window (bottom or a side), peeking first. */
+  enterFromEdge(env: Env): boolean {
+    const fr = env.frame; if (!fr || !env.caps) return false;
+    const Pm = perim(fr);
+    for (let k = 0; k < 8; k++) {
+      // bottom edge (s in [w+h, 2w+h]) or the sides
+      const side = env.rnd();
+      const s = side < 0.5 ? fr.w + fr.h + rr(env.rnd, 0.1, 0.9) * fr.w : side < 0.75 ? fr.w + rr(env.rnd, 0.3, 0.9) * fr.h : 2 * fr.w + fr.h + rr(env.rnd, 0.1, 0.7) * fr.h;
+      let ok = true; for (let d = 0; d <= this.bodyLen + 10 && ok; d += 6) ok = this.allowed(fr, s - d, env) && this.allowed(fr, s + d, env);
+      for (let d = -this.bodyLen; d <= this.bodyLen && ok; d += 8) { const q = perimPoint(fr, s + d, this.R); const cx = q.x + q.nx * this.R, cy = q.y + q.ny * this.R; if (env.plats.some(t => t.kind === 'text' && cx > t.x && cx < t.x + t.w && cy > t.y && cy < t.y + t.h)) ok = false; }
+      if (!ok) continue;
+      this.placeOn(fr, wrap(s, Pm), env.rnd() < 0.5 ? 1 : -1);
+      this.alpha = 1; this.occluder = fr; this.u = 1; this.uMode = 'out'; this.stat.respawns++;
+      this.start('peek', rr(env.rnd, 5, 9), { phase: 0, goal: 1 });
+      return true;
+    }
+    return false;
+  }
+
   lastRebind = '';
   rebind(env: Env, prevRects: Map<number, Rect>) {
     const byId = env.byId;
@@ -173,7 +195,8 @@ export class Creature {
   }
   private canHideOn(p: Platform, env: Env) {
     if (!env.caps.hide || perim(p) < this.bodyLen * 2) return false;
-    if (p.kind === 'text') return env.textLayer === 'front' || p.backOK;
+    if (p.kind === 'frame') return true;                          // slip out of the window edge
+    if (p.kind === 'text') return env.textLayer === 'behind' && p.backOK;   // in front of text, hiding would cover it
     return p.solid;
   }
 
@@ -181,13 +204,19 @@ export class Creature {
     const c = env.caps, w = env.weights, rnd = env.rnd;
     if (this.mode !== 'surface' || !this.surf) return;
     const p = this.surf.p;
-    const edges = (env.graph.get(p.id) ?? []).filter(e => (!env.claimed.has(e.to.id) || e.to.id === p.id) && (e.type === 'drop' || this.allowed(e.to, e.ts, env)));
+    const edges = this.edgesFrom(p, env);
+    // crawling is what a caterpillar mostly does; resting is the exception, and never for long on top of text
+    const overText = this.coversText(env);
+    const rest = overText ? 0 : 1;
+    const onFrame = p.kind === 'frame';
     const cand: [string, number][] = [
-      ['idle', 3], ['look', 2.2], ['walk', 4 * (w.walk || 1)], ['curl', 0.9], ['sleep', 0.5 * (w.sleep || 1)],
-      ['travel', edges.length ? 3.2 : 0],
+      ['idle', 1.1 * rest], ['look', 0.9 * rest], ['walk', (onFrame ? 2.5 : overText ? 1.5 : 6) * (w.walk || 1)], ['curl', 0.5 * rest], ['sleep', 0.35 * (w.sleep || 1) * rest],
+      ['travel', edges.length ? (onFrame ? 8 : overText ? 9 : 5) : 0],
     ];
-    if (c.extraAnims) cand.push(['inspect', 2 * (w.inspect || 1)], ['stretch', 1]);
-    if (this.canHideOn(p, env)) cand.push(['hide', 1.3 * (w.hide || 1)]);
+    if (c.extraAnims) cand.push(['inspect', 0.8 * (w.inspect || 1) * rest], ['stretch', 0.4 * rest]);
+    if (this.canHideOn(p, env)) cand.push(['hide', (onFrame ? 1.4 : 0.8) * (w.hide || 1) * rest]);
+    if (onFrame) cand.push(['leave', edges.length ? 1.2 : 2.5]);
+    if (!onFrame && env.frame) cand.push(['toEdge', overText ? 2 : 0.45]);
     let tot = 0; const ws = cand.map(([a, wt]) => { const x = a === this.act ? wt * 0.2 : wt; tot += x; return x; });
     let r = rnd() * tot, pick = 'idle';
     for (let i = 0; i < cand.length; i++) { r -= ws[i]; if (r <= 0) { pick = cand[i][0]; break; } }
@@ -199,9 +228,26 @@ export class Creature {
       case 'curl': this.start('curl', this.dur('normal', rnd)); break;
       case 'sleep': this.start('sleep', this.dur('sleep', rnd)); break;
       case 'hide': this.start('hide', 3.8); break;
+      case 'leave': this.start('hide', 3.8, { leave: true }); break;
+      case 'toEdge': {
+        // a longer trip: make its way to somewhere it can let itself down to the bottom of the window
+        const fr = env.frame!;
+        const ok = (id: number) => { const q = env.byId.get(id); return !!q && q.kind !== 'frame' && this.edgesFrom(q, env).some(e => e.to.kind === 'frame'); };
+        const r = route(env.graph, p.id, ok);
+        if (r) {
+          const last = r.length ? r[r.length - 1].to : p;
+          const fin = this.edgesFrom(last, env).find(e => e.to.kind === 'frame');
+          if (fin) { const all = [...r, fin]; this.plan = all.slice(1); if (this.goTo(all[0].fs, env, all[0])) break; }
+        }
+        this.plan = null; this.startLocalWalk(env); void fr;
+        break;
+      }
       case 'travel': {
         const v = env.view;
-        const wts = edges.map(e => (e.to.y > v.y && e.to.y < v.y + v.h ? 3 : 0.4) * (e.to.id === this.lastPid ? 0.25 : 1) * (e.type === 'drop' ? 0.6 : 1));
+        const Pm = perim(p);
+        // prefer ways that lie ahead (keeps it travelling instead of turning back and forth)
+        const wts = edges.map(e => (e.to.y > v.y && e.to.y < v.y + v.h ? 3 : 0.4) * (e.to.id === this.lastPid ? 0.25 : 1) * (e.type === 'drop' ? 0.6 : 1)
+          * (wrap((e.fs - this.surf!.s) * this.dir, Pm) < Pm / 2 ? 2.5 : 1) * (e.to.kind === 'text' ? 0.7 : 1));
         let s = 0; const tt = wts.reduce((a, b) => a + b, 0); let rp = rnd() * tt; let e = edges[0];
         for (let i = 0; i < edges.length; i++) { s += wts[i]; if (rp <= s) { e = edges[i]; break; } }
         this.goTo(e.fs, env, e) || this.startLocalWalk(env);
@@ -213,24 +259,27 @@ export class Creature {
   private startLocalWalk(env: Env) {
     const p = this.surf!.p, rnd = env.rnd;
     // mostly stroll along the top edge (sitting on things), sometimes around the sides/underside
-    let target: number;
-    if (p.w > this.bodyLen && rnd() < 0.65) target = rr(rnd, 4, p.w - 4);
-    else target = this.surf!.s + (rnd() < 0.5 ? -1 : 1) * rr(rnd, 30, 200) * this.scale;
-    if (!this.goTo(target, env)) this.start('idle', this.dur('short', rnd));
+    const Pm = perim(p);
+    const dist = Math.min(Pm * 0.8, rr(rnd, 1.5, 5) * this.bodyLen);
+    const way: 1 | -1 = rnd() < 0.85 ? this.dir : (-this.dir as 1 | -1);
+    if (!this.goTo(this.surf!.s + way * dist, env, null, way) && !this.goTo(this.surf!.s - way * dist, env, null, (-way) as 1 | -1)) this.start('idle', this.dur('short', rnd));
   }
 
   /** Walk along the current perimeter to s (shorter clear way), then optionally take an edge. */
-  goTo(target: number, env: Env, edge: Edge | null = null): boolean {
+  goTo(target: number, env: Env, edge: Edge | null = null, force?: 1 | -1): boolean {
     const sf = this.surf; if (!sf) return false;
     const P = perim(sf.p); target = wrap(target, P);
     const fwd = wrap(target - sf.s, P), back = P - fwd;
     const clear = (d: 1 | -1, len: number) => { for (let k = 6; k < len; k += 6) { if (!this.allowed(sf.p, sf.s + d * k, env)) return false; } return true; };
-    const order: [1 | -1, number][] = fwd <= back ? [[1, fwd], [-1, back]] : [[-1, back], [1, fwd]];
+    // keep the current heading unless the other way is much shorter (less back-and-forth on the spot)
+    const keep = this.dir === 1 ? fwd : back, other = this.dir === 1 ? back : fwd;
+    let order: [1 | -1, number][] = keep <= other * 2.5 || other > P * 0.45 ? [[this.dir, keep], [-this.dir as 1 | -1, other]] : [[-this.dir as 1 | -1, other], [this.dir, keep]];
+    if (force) order = order.filter(o => o[0] === force);
     for (const [d, len] of order) {
       if (!clear(d, len)) continue;
       this.goalS = target; this.pendingEdge = edge;
       const hurry = env.food?.landed ? 1.5 : 1;
-      if (d !== this.dir && len > 3) { this.start('turn', 1.6, { then: 'walk' }); this.data.flipped = false; }
+      if (d !== this.dir && len > 3) { this.stat.turns++; this.start('turn', 1.6, { then: 'walk' }); this.data.flipped = false; }
       else this.start('walk', 120, { top: rr(env.rnd, this.sp.speed[0], this.sp.speed[1]) * this.scale * hurry });
       return true;
     }
@@ -242,6 +291,46 @@ export class Creature {
     const cx = q.x + q.nx * this.R, cy = q.y + q.ny * this.R;
     if (cx < this.R || cx > env.docW - this.R || cy > env.docH - 2 || cy < this.R) return false;
     return !blockedAt(env, cx, cy);
+  }
+
+  /** Ways off this surface: the prebuilt graph plus links to/from the window frame (which moves with scrolling, so it is computed now). */
+  edgesFrom(p: Platform, env: Env): Edge[] {
+    const reach = Math.max(18, this.bodyLen * 0.8);   // the window edge is a big, easy target: it can stretch a bit further for it
+    const out = (env.graph.get(p.id) ?? []).filter(e => (!env.claimed.has(e.to.id) || e.to.id === p.id) && (e.type === 'drop' || this.allowed(e.to, e.ts, env)));
+    const fr = env.frame; if (!fr) return out;
+    const link = (a: Platform, b: Platform) => {
+      const c = closest(a, b); if (!c || c.d > reach) return;
+      const e: Edge = { type: 'bridge', from: a, fs: sOf(a, c.ax, c.ay), to: b, ts: sOf(b, c.bx, c.by), len: c.d };
+      if (this.allowed(e.to, e.ts, env) && this.allowed(e.from, e.fs, env)) out.push(e);
+    };
+    if (p.kind === 'frame') { for (const q of env.plats) if (contains(fr, q, 0) && q.w >= this.bodyLen * 0.6) link(fr, q); }
+    else if (contains(fr, p, 0)) {
+      link(p, fr);
+      // nothing below until the bottom of the window: let go and land on the window floor
+      const x = p.x + p.w / 2, y0 = p.y + p.h;
+      if (fr.y + fr.h - y0 > 30 && !env.plats.some(q => q !== p && q.y > y0 && q.y < fr.y + fr.h && x > q.x && x < q.x + q.w) && this.allowed(p, sOf(p, x, y0), env))
+        out.push({ type: 'drop', from: p, fs: sOf(p, x, y0), to: fr, ts: fr.w + fr.h + (fr.x + fr.w - x), len: fr.y + fr.h - y0 });
+    }
+    return out;
+  }
+
+  /** Is the body lying over some text block right now? (it may cross text, but should not stay on it) */
+  coversText(env: Env): boolean {
+    if (this.alpha < 0.5) return false;
+    if (this.surf?.p.kind === 'frame' && this.u > 0.5) return false;   // mostly slipped out past the window edge
+    for (let d = 0; d <= this.bodyLen; d += this.spacing * 2) {
+      const q = this.sample(d); const cx = q.x + q.nx * this.R, cy = q.y + q.ny * this.R;
+      for (const t of env.plats) if (t.kind === 'text' && cx > t.x + 1 && cx < t.x + t.w - 1 && cy > t.y + 1 && cy < t.y + t.h - 1) return true;
+    }
+    return false;
+  }
+
+  /** The window frame moved (scroll) or changed size (resize/zoom): stay at the same place on the screen edge. */
+  frameChanged(old: Rect, nu: Platform) {
+    if (this.surf?.p.kind === 'frame') {
+      if (Math.abs(old.w - nu.w) > 0.5 || Math.abs(old.h - nu.h) > 0.5) { this.surf = { p: nu, s: remapS(old, nu, this.surf.s) }; this.retrail(); }
+      else { const dx = nu.x - old.x, dy = nu.y - old.y; for (const q of this.path) { q.x += dx; q.y += dy; } this.head.x += dx; this.head.y += dy; this.surf.p = nu; }
+    } else if (this.bridge?.to.kind === 'frame') { const b = this.bridge, nb = perimPoint(nu, b.ts, this.R); b.to = nu; b.a = { ...this.head }; b.b = nb; b.len = Math.max(1, Math.hypot(nb.x - this.head.x, nb.y - this.head.y)); b.t = 0; }
   }
 
   private flip(): boolean {
@@ -267,6 +356,7 @@ export class Creature {
     this.lastPid = e.from.id;
     if (e.type === 'drop') { this.letGo(); this.fall!.vy = 10; return; }
     const a = perimPoint(e.from, e.fs, this.R), b = perimPoint(e.to, e.ts, this.R);
+    if (Math.hypot(b.x - a.x, b.y - a.y) > Math.max(e.len, 10) * 1.6 + this.bodyLen * 0.6 || !this.allowed(e.to, e.ts, env)) { this.start('idle', 1); return; }   // stale (things moved)
     this.mode = 'bridge'; this.surf = null;
     this.bridge = { a, b, len: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)), t: 0, to: e.to, ts: e.ts };
     this.start('cross', 30, { top: rr(env.rnd, this.sp.speed[0], this.sp.speed[1]) * this.scale });
@@ -337,8 +427,8 @@ export class Creature {
         break;
       }
       case 'drop': this.stepDrop(dt, env); break;
-      case 'hide': { this.u = ease(clamp(this.actT / this.actDur, 0, 1)); if (this.actT >= this.actDur) { this.u = 1; this.start('hidden', rr(rnd, 5, 16)); } break; }
-      case 'hidden': { this.u = 1; if (this.actT >= this.actDur) { this.uMode = 'out'; this.start('peek', rr(rnd, 7, 14), { phase: 0, goal: 1 }); } break; }
+      case 'hide': { this.u = ease(clamp(this.actT / this.actDur, 0, 1)); if (this.actT >= this.actDur) { this.u = 1; this.start('hidden', rr(rnd, 5, 16), { leave: this.data.leave }); } break; }
+      case 'hidden': { this.u = 1; if (this.data.leave && this.actT > 1.5) { this.alpha = 0; this.u = 0; this.occluder = null; this.start('wait', rr(rnd, 2, 6)); break; } if (this.actT >= this.actDur) { this.uMode = 'out'; this.start('peek', rr(rnd, 7, 14), { phase: 0, goal: 1 }); } break; }
       case 'peek': this.stepPeek(dt, env); break;
       case 'emerge': {
         const f = clamp(this.actT / this.actDur, 0, 1); this.u = this.uPeek() * (1 - ease(f)); this.headLiftT = 0.15;
@@ -352,7 +442,7 @@ export class Creature {
         if (this.actT >= this.actDur || !f) { this.eating = 0; this.start('curl', rr(rnd, 6, 12)); }
         break;
       }
-      case 'wait': if (this.actT >= this.actDur && !this.descend(env)) { this.actT = 0; this.actDur = 1.5; } break;
+      case 'wait': if (this.actT >= this.actDur && !((env.frame && rnd() < 0.4 && this.enterFromEdge(env)) || this.descend(env) || this.enterFromEdge(env))) { this.actT = 0; this.actDur = 1.5; } break;
       case 'look': case 'inspect': case 'stretch': default: {
         this.speed *= 0.85;
         if (this.act === 'stretch') { const f = this.actT / this.actDur; this.stretchT = f < 0.55 ? 0.18 : 0; this.headLiftT = f < 0.55 ? 0.4 : 0; }
@@ -365,6 +455,16 @@ export class Creature {
     if (this.walkAmt > 0.02) this.phase += g.freq * 6.283 * dt * (0.6 + 0.4 * this.walkAmt);
     if (this.act !== 'hide' && this.act !== 'hidden' && this.act !== 'peek' && this.act !== 'emerge') { this.u += (0 - this.u) * Math.min(1, dt * 4); if (this.u < 0.01) this.occluder = null; }
     else if (this.surf) this.occluder = this.surf.p;
+    // resting on top of text is fine for a moment, not for long: move on
+    const onFrameNow = this.surf?.p.kind === 'frame';
+    // along the window edge it counts even while walking (on phones text often runs right up to the edge)
+    const resting = onFrameNow ? this.act !== 'wait' && this.act !== 'drop' : !['walk', 'cross', 'drop', 'turn', 'wait', 'eat'].includes(this.act);
+    const walkingOver = !onFrameNow && (this.act === 'walk' || this.act === 'turn');
+    const tuckedBehind = this.u > 0.3 && this.occluder?.kind === 'text' && env.textLayer === 'behind';
+    if ((resting || walkingOver) && !tuckedBehind && this.mode === 'surface' && this.coversText(env)) this.textCover += resting ? dt : dt * 0.5; else this.textCover = Math.max(0, this.textCover - dt * 2);
+    if (this.textCover > 2.5 && this.mode === 'surface' && this.surf && ['idle', 'look', 'inspect', 'stretch', 'curl', 'sleep', 'startled'].includes(this.act)) { this.textCover = 0; this.startLocalWalk(env); }
+    else if (this.textCover > 3 && walkingOver) { this.textCover = 0; this.goalS = null; this.pendingEdge = null; this.plan = null; this.start('idle', 0.3); }
+    else if (this.textCover > 3 && onFrameNow && !['hide', 'hidden', 'peek', 'emerge'].includes(this.act)) { this.textCover = 0; this.goalS = null; this.pendingEdge = null; this.plan = null; this.start('hide', 2.5, { leave: true }); }
     this.updateParams(dt, env);
     this.push();
     for (const k of [this.head.x, this.head.y]) if (!Number.isFinite(k)) { this.stat.nan++; this.descend(env); }
@@ -430,6 +530,10 @@ export class Creature {
       if (this.plan) this.continuePlan(env);
       this.data.foodId = undefined;
       return;
+    }
+    const fr = env.frame;
+    if (fr && py <= fr.y + fr.h && h.y >= fr.y + fr.h && h.x > fr.x + 4 && h.x < fr.x + fr.w - 4) {
+      h.y = fr.y + fr.h; this.arriveOn(fr, fr.w + fr.h + (fr.x + fr.w - h.x), h.nx, 0, env); this.squash = 0.6; this.start('idle', rr(env.rnd, 1, 2.5)); this.data.foodId = undefined; return;
     }
     if (h.y > env.docH + 40 || h.y > env.view.y + env.view.h + 400) { this.alpha = 0; this.start('wait', 1.5); }
   }

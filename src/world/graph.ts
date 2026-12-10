@@ -47,7 +47,7 @@ function axis(a0: number, a1: number, b0: number, b1: number, pick: number) {
   const v = hi - lo > 16 ? (pick < 0.5 ? lo + 6 : hi - 6) : (lo + hi) / 2;
   return { o: true, a: v, b: v };
 }
-function closest(A: Rect, B: Rect) {
+export function closest(A: Rect, B: Rect) {
   const pick = (Math.abs(A.x * 7 + B.y * 13) % 10) / 10;
   const X = axis(A.x, A.x + A.w, B.x, B.x + B.w, pick), Y = axis(A.y, A.y + A.h, B.y, B.y + B.h, pick);
   if (X.o && Y.o) {
@@ -65,14 +65,15 @@ function closest(A: Rect, B: Rect) {
 }
 
 /** Breadth-first route between surfaces (fewest transitions). */
-export function route(g: Graph, from: number, to: number, maxDepth = 14): Edge[] | null {
-  if (from === to) return [];
+export function route(g: Graph, from: number, to: number | ((id: number) => boolean), maxDepth = 14): Edge[] | null {
+  const isGoal = typeof to === 'number' ? (id: number) => id === to : to;
+  if (isGoal(from)) return [];
   const prev = new Map<number, Edge>(); const q = [from]; const seen = new Set([from]);
   for (let qi = 0; qi < q.length && qi < 3000; qi++) {
     const cur = q[qi];
     for (const e of g.get(cur) ?? []) {
       if (seen.has(e.to.id)) continue; seen.add(e.to.id); prev.set(e.to.id, e);
-      if (e.to.id === to) { const out: Edge[] = []; let k = to; while (k !== from) { const pe = prev.get(k)!; out.unshift(pe); k = pe.from.id; } return out.length <= maxDepth ? out : null; }
+      if (isGoal(e.to.id)) { const out: Edge[] = []; let k = e.to.id; while (k !== from) { const pe = prev.get(k)!; out.unshift(pe); k = pe.from.id; } return out.length <= maxDepth ? out : null; }
       q.push(e.to.id);
     }
   }
