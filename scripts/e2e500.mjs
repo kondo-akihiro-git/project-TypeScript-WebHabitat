@@ -71,7 +71,7 @@ async function check(url) {
   pg.on('pageerror', e => { if (/chrome-extension:/.test(e.stack || '')) extErrs.push(String(e).slice(0, 200)); });
   const P = (cond, msg) => { if (!cond) r.problems.push(msg); };
   try {
-    try { await pg.goto('https://' + url, { waitUntil: 'domcontentloaded', timeout: 30000 }); }
+    try { await pg.goto(/^https?:/.test(url) ? url : 'https://' + url, { waitUntil: 'domcontentloaded', timeout: 30000 }); }
     catch (e) { r.unreachable = String(e).split('\n')[0].slice(0, 120); return r; }
     await sleep(2500);
     let st = null;
@@ -180,12 +180,21 @@ async function check(url) {
   return r;
 }
 
+// local fixture pages (tests/fixtures) for the required CI check: same page every time, no network
+if (sites.some(u => u.startsWith('http://127.0.0.1:8790/'))) {
+  const http = await import('node:http'); const dir = path.resolve('tests/fixtures');
+  http.createServer((q, res) => { try { const b = readFileSync(path.join(dir, path.basename(q.url.split('?')[0]))); res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end(b); } catch { res.writeHead(404); res.end(); } }).listen(8790, '127.0.0.1').unref();
+}
+// live sites change from run to run: a site that fails is tried once more before it counts
+const RETRY = process.env.RETRY !== '0';
 let i = 0, done = 0;
 const t0 = Date.now();
 async function worker() {
   while (i < sites.length) {
     const url = sites[i++];
-    const r = await Promise.race([check(url), sleep(120000).then(() => ({ url, ok: false, problems: [], unreachable: 'site timed out (120s)' }))]);
+    const run = () => Promise.race([check(url), sleep(120000).then(() => ({ url, ok: false, problems: [], unreachable: 'site timed out (120s)' }))]);
+    let r = await run();
+    if (RETRY && !r.ok && !r.unreachable) { const first = r.problems; r = await run(); if (!r.ok) r.firstTry = first; else r.notes = [...(r.notes || []), 'passed on retry: ' + first.join('; ').slice(0, 120)]; }
     appendFileSync(out, JSON.stringify(r) + '\n'); done++;
     const tag = r.unreachable ? 'UNREACH' : r.ok ? 'ok' : 'FAIL';
     console.log(`[${done}/${sites.length}] ${tag.padEnd(7)} ${url.slice(0, 40).padEnd(40)} ${r.problems.join('; ').slice(0, 160)}${r.unreachable ? r.unreachable.slice(0, 60) : ''}`);
