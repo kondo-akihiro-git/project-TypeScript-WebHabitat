@@ -29,11 +29,11 @@ jobs:
       - run: npm ci
       - run: npx playwright-core install --with-deps chromium webkit
       - run: node scripts/build.mjs
-      - run: SITES=tests/sites-fixtures.txt node scripts/e2e500.mjs chromium 2
-      - run: SITES=tests/sites-fixtures.txt node scripts/e2e500.mjs mobile 2
-      - run: SITES=tests/sites-fixtures.txt node scripts/e2e500.mjs webkit-iphone 2
+      - run: RETRY=0 SITES=tests/sites-fixtures.txt node scripts/e2e500.mjs chromium 2
+      - run: RETRY=0 SITES=tests/sites-fixtures.txt node scripts/e2e500.mjs mobile 2
+      - run: RETRY=0 SITES=tests/sites-fixtures.txt node scripts/e2e500.mjs webkit-iphone 2
       - name: 結果のまとめ(1つでも失敗ならジョブを失敗にする)
-        run: node scripts/report.mjs tests/results/chromium.jsonl tests/results/mobile.jsonl tests/results/webkit-iphone.jsonl
+        run: node scripts/report.mjs --strict tests/results/chromium.jsonl tests/results/mobile.jsonl tests/results/webkit-iphone.jsonl
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: e2e-results, path: tests/results }
@@ -54,7 +54,9 @@ jobs:
       - run: SITES=tests/sites-ci.txt OUT=tests/results/live-mobile.jsonl node scripts/e2e500.mjs mobile 2
       - run: SITES=tests/sites-ci.txt OUT=tests/results/live-webkit.jsonl node scripts/e2e500.mjs webkit-iphone 2
       - name: 結果のまとめ(画面の概要に表示)
-        run: node scripts/report.mjs tests/results/live-*.jsonl | tee -a "$GITHUB_STEP_SUMMARY" || true
+        if: always()
+        run: |
+          { echo '### 実在サイトの検証(参考)'; echo '```'; node scripts/report.mjs tests/results/live-*.jsonl || true; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: live-results, path: tests/results }
