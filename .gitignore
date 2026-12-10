@@ -4,3 +4,4 @@ release
 tests/page-inline.html
 *.pem
 .dev.vars
+tests/shots
