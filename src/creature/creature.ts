@@ -21,7 +21,7 @@ const ease = (t: number) => t * t * (3 - 2 * t);
 const rr = (rnd: () => number, a: number, b: number) => a + (b - a) * rnd();
 
 export type Act = 'idle' | 'look' | 'inspect' | 'stretch' | 'curl' | 'sleep' | 'walk' | 'turn' | 'cross' | 'drop'
-  | 'hide' | 'hidden' | 'peek' | 'emerge' | 'startled' | 'eat' | 'wait';
+  | 'hide' | 'hidden' | 'peek' | 'emerge' | 'startled' | 'eat' | 'wait' | 'fade';
 
 export class Creature {
   readonly sp: SpeciesDef; scale: number; N: number; R: number; spacing: number; bodyLen: number;
@@ -45,7 +45,7 @@ export class Creature {
   ant = [{ a: 0, v: 0 }, { a: 0, v: 0 }];
   // test/diagnostic counters
   stat = { jumps: 0, respawns: 0, blockedTurns: 0, nan: 0, why: '', turns: 0 };
-  textCover = 0;   // seconds the body has been lying over text while not walking
+  textCover = 0; coverLong = 0;   // seconds the body has been lying over text while not walking
 
   constructor(sp: SpeciesDef, scale: number, id: number, rnd: () => number) {
     this.sp = sp; this.id = id; this.seed = Math.floor(rnd() * 1e9);
@@ -270,7 +270,17 @@ export class Creature {
     const sf = this.surf; if (!sf) return false;
     const P = perim(sf.p); target = wrap(target, P);
     const fwd = wrap(target - sf.s, P), back = P - fwd;
-    const clear = (d: 1 | -1, len: number) => { for (let k = 6; k < len; k += 6) { if (!this.allowed(sf.p, sf.s + d * k, env)) return false; } return true; };
+    // a way is clear if nothing blocks it and it never runs over text for longer than about a body length
+    const texts = env.plats.filter(t => t.kind === 'text');
+    const clear = (d: 1 | -1, len: number) => {
+      let run = 0;
+      for (let k = 6; k < len; k += 6) {
+        if (!this.allowed(sf.p, sf.s + d * k, env)) return false;
+        run = this.overTextAt(sf.p, sf.s + d * k, texts) ? run + 6 : 0;
+        if (run > this.bodyLen * 1.3) return false;
+      }
+      return edge || !this.overTextAt(sf.p, sf.s + d * len, texts);   // do not stop on top of text
+    };
     // keep the current heading unless the other way is much shorter (less back-and-forth on the spot)
     const keep = this.dir === 1 ? fwd : back, other = this.dir === 1 ? back : fwd;
     let order: [1 | -1, number][] = keep <= other * 2.5 || other > P * 0.45 ? [[this.dir, keep], [-this.dir as 1 | -1, other]] : [[-this.dir as 1 | -1, other], [this.dir, keep]];
@@ -312,6 +322,12 @@ export class Creature {
         out.push({ type: 'drop', from: p, fs: sOf(p, x, y0), to: fr, ts: fr.w + fr.h + (fr.x + fr.w - x), len: fr.y + fr.h - y0 });
     }
     return out;
+  }
+
+  overTextAt(p: Platform, s: number, texts: Platform[]) {
+    const q = perimPoint(p, s, this.R); const cx = q.x + q.nx * this.R, cy = q.y + q.ny * this.R;
+    for (const t of texts) if (t !== p && cx > t.x + 1 && cx < t.x + t.w - 1 && cy > t.y + 1 && cy < t.y + t.h - 1) return true;
+    return false;
   }
 
   /** Is the body lying over some text block right now? (it may cross text, but should not stay on it) */
@@ -442,6 +458,7 @@ export class Creature {
         if (this.actT >= this.actDur || !f) { this.eating = 0; this.start('curl', rr(rnd, 6, 12)); }
         break;
       }
+      case 'fade': { this.speed = 0; this.alpha = Math.max(0, 1 - this.actT / this.actDur); if (this.actT >= this.actDur) { this.alpha = 0; this.start('wait', rr(rnd, 1, 3)); } break; }
       case 'wait': if (this.actT >= this.actDur && !((env.frame && rnd() < 0.4 && this.enterFromEdge(env)) || this.descend(env) || this.enterFromEdge(env))) { this.actT = 0; this.actDur = 1.5; } break;
       case 'look': case 'inspect': case 'stretch': default: {
         this.speed *= 0.85;
@@ -461,7 +478,11 @@ export class Creature {
     const resting = onFrameNow ? this.act !== 'wait' && this.act !== 'drop' : !['walk', 'cross', 'drop', 'turn', 'wait', 'eat'].includes(this.act);
     const walkingOver = !onFrameNow && (this.act === 'walk' || this.act === 'turn');
     const tuckedBehind = this.u > 0.3 && this.occluder?.kind === 'text' && env.textLayer === 'behind';
-    if ((resting || walkingOver) && !tuckedBehind && this.mode === 'surface' && this.coversText(env)) this.textCover += resting ? dt : dt * 0.5; else this.textCover = Math.max(0, this.textCover - dt * 2);
+    // last resort: if it keeps ending up over text, let itself down on a thread to somewhere else
+    const coveringNow = !tuckedBehind && this.mode === 'surface' && this.act !== 'wait' && this.coversText(env);
+    this.coverLong = coveringNow ? this.coverLong + dt : Math.max(0, this.coverLong - dt * 0.5);
+    if (this.coverLong > 6 && this.mode === 'surface' && this.surf && !['hide', 'hidden', 'peek', 'emerge', 'fade'].includes(this.act)) { this.coverLong = 0; this.goalS = null; this.pendingEdge = null; this.plan = null; if (this.surf.p.kind === 'frame') this.start('hide', 2.5, { leave: true }); else if (this.head.ny < -0.5) this.start('fade', 1.2); else this.letGo(); }
+    if ((resting || walkingOver) && coveringNow) this.textCover += resting ? dt : dt * 0.5; else this.textCover = Math.max(0, this.textCover - dt * 2);
     if (this.textCover > 2.5 && this.mode === 'surface' && this.surf && ['idle', 'look', 'inspect', 'stretch', 'curl', 'sleep', 'startled'].includes(this.act)) { this.textCover = 0; this.startLocalWalk(env); }
     else if (this.textCover > 3 && walkingOver) { this.textCover = 0; this.goalS = null; this.pendingEdge = null; this.plan = null; this.start('idle', 0.3); }
     else if (this.textCover > 3 && onFrameNow && !['hide', 'hidden', 'peek', 'emerge'].includes(this.act)) { this.textCover = 0; this.goalS = null; this.pendingEdge = null; this.plan = null; this.start('hide', 2.5, { leave: true }); }
@@ -524,7 +545,8 @@ export class Creature {
     if (this.silk) { this.silk.a = 1; }
     for (const p of env.plats) {
       if (py > p.y + 0.5 || h.y < p.y || h.x < p.x + 2 || h.x > p.x + p.w - 2) continue;
-      if (blockedAt(env, h.x, p.y - this.R) || p.y < this.R * 3 || p.y < env.view.y + this.R * 2) continue;   // never land where the body would stick out of the page/view top
+      if (blockedAt(env, h.x, p.y - this.R) || p.y < this.R * 3 || p.y < env.view.y + this.R * 2) continue;
+      if (env.plats.some(t => t.kind === 'text' && t !== p && h.x > t.x && h.x < t.x + t.w && p.y - this.R > t.y && p.y - this.R < t.y + t.h)) continue;   // not onto a spot that lies over text   // never land where the body would stick out of the page/view top
       this.arriveOn(p, h.x - p.x, h.nx, 0, env); this.squash = 0.6;
       this.start('idle', rr(env.rnd, 1.5, 3.5));
       if (this.plan) this.continuePlan(env);
