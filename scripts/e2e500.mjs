@@ -125,7 +125,12 @@ async function check(url) {
     if (!blank && info.h > VIEW.height * 2.2) {
       await pg.evaluate(() => scrollTo(0, Math.min(document.documentElement.scrollHeight - innerHeight, innerHeight * 1.6)));
       let back = false; for (let i = 0; i < 50 && !back; i++) { await sleep(500); const s2 = await stats(pg); const c2 = s2?.cs[0]; back = !!c2 && c2.alpha > 0.5 && c2.y > -40 && c2.y < VIEW.height + 40 && (c2.mode !== 'surface' || c2.onReal !== false); if (s2 && s2.plats === 0) { back = true; r.notes.push('no surfaces after scroll'); } }
-      P(back, 'did not come back into view after scrolling');
+      if (!back) {
+        // same rule as on load: if nothing in view is fit to stand on, waiting off-screen is the right thing to do
+        await post(pg, { whTest: 'dump' }); await sleep(300);
+        const cand = await pg.evaluate(() => { const d = JSON.parse(document.querySelector('wh-habitat').dataset.whDump); const v = d.view; return d.plats.filter(p => p.kind !== 'frame' && p.y > v.y + 30 && p.y < v.y + v.h - 20 && p.w >= 45 && p.x < v.x + v.w && p.x + p.w > v.x).length; }).catch(() => -1);
+        if (cand === 0) r.notes.push('nothing to stand on after scroll (creature waits)'); else P(false, `did not come back into view after scrolling (cand=${cand})`);
+      }
       r.scrolled = true;
     }
     // resize + zoom: no teleport, still on a real element afterwards
