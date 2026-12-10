@@ -1,0 +1,4 @@
+http://127.0.0.1:8790/article.html
+http://127.0.0.1:8790/textonly.html
+http://127.0.0.1:8790/shop.html
+http://127.0.0.1:8790/form.html
