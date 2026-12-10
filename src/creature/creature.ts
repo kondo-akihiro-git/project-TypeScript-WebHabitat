@@ -108,6 +108,8 @@ export class Creature {
     return env.plats.some(t => t.kind === 'text' && t !== p && x > t.x && x < t.x + t.w && y > t.y && y < t.y + t.h);
   }
   /** Is there somewhere fit to land straight below (x, y), within the window? */
+  /** Is the head within (or just next to) the window? Off-screen it must not start a long fall from where it is. */
+  private inView(env: Env) { return this.head.y > env.view.y - 60 && this.head.y < env.view.y + env.view.h + 60; }
   private landingBelow(x: number, y: number, env: Env) {
     return env.plats.some(p => p.y > y + 10 && p.y < env.view.y + env.view.h && x > p.x + 2 && x < p.x + p.w - 2 && p.y > env.view.y + this.R * 2 && !this.underText(p, x, env));
   }
@@ -511,7 +513,7 @@ export class Creature {
     if (this.surf?.p.kind === 'frame' && this.mode === 'surface') this.frameT += dt; else if (this.mode === 'surface') { this.frameT = Math.max(0, this.frameT - dt); this.preferDescend = false; }
     const still = ['idle', 'look', 'sleep', 'curl', 'inspect', 'eat', 'stretch', 'turn'].includes(this.act);
     this.coverLong = coveringNow ? this.coverLong + dt * (still ? 2 : 1) : Math.max(0, this.coverLong - dt * 0.5);
-    if (this.coverLong > 4.5 && this.mode === 'surface' && this.surf && !['hide', 'hidden', 'peek', 'emerge', 'fade'].includes(this.act)) { this.coverLong = 0; this.goalS = null; this.pendingEdge = null; this.plan = null; if (this.surf.p.kind === 'frame') this.start('hide', 2.5, { leave: true }); else if (this.head.ny < -0.5 || !this.landingBelow(this.head.x, this.head.y, env)) this.start('fade', 1.2); else this.letGo(); }
+    if (this.coverLong > 4.5 && this.mode === 'surface' && this.surf && !['hide', 'hidden', 'peek', 'emerge', 'fade'].includes(this.act)) { this.coverLong = 0; this.goalS = null; this.pendingEdge = null; this.plan = null; if (this.surf.p.kind === 'frame') this.start('hide', 2.5, { leave: true }); else if (!this.inView(env)) { if (!this.descend(env)) this.start('fade', 1.2); } else if (this.head.ny < -0.5 || !this.landingBelow(this.head.x, this.head.y, env)) this.start('fade', 1.2); else this.letGo(); }
     if ((resting || walkingOver) && coveringNow) this.textCover += resting ? dt : dt * 0.5; else this.textCover = Math.max(0, this.textCover - dt * 2);
     if (this.textCover > 2.5 && this.mode === 'surface' && this.surf && ['idle', 'look', 'inspect', 'stretch', 'curl', 'sleep', 'startled'].includes(this.act)) { this.textCover = 0; this.startLocalWalk(env); }
     else if (this.textCover > 3 && walkingOver) { this.textCover = 0; this.goalS = null; this.pendingEdge = null; this.plan = null; this.start('idle', 0.3); }
