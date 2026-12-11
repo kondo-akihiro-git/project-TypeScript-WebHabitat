@@ -64,7 +64,7 @@ export function drawCreature(ctx: CanvasRenderingContext2D, c: Creature, segs: S
     ctx.beginPath(); ctx.moveTo(c.silk.x, c.silk.y); ctx.lineTo(tail.x, tail.y); ctx.stroke();
   }
   ctx.globalAlpha = c.alpha;
-  c.sp.draw(ctx, segs, { t: c.t, eye: c.eyeOpen, look: c.look, ant: c.ant.map(a => a.a), walk: c.walkAmt, phase: c.phase, eating: c.eating }, pal, c.scale);
+  c.sp.draw(ctx, segs, { t: c.t, eye: c.eyeOpen, look: c.look, ant: c.ant.map(a => a.a), walk: c.walkAmt, phase: c.phase, eating: c.eating, wow: c.wow }, pal, c.scale);
   ctx.restore();
 }
 

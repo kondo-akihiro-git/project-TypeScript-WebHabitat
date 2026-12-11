@@ -33,5 +33,6 @@ export const PAID_CAPS: Caps = { paid: true, hide: true, extraAnims: true, profi
 
 /** Settings the creature actually uses after applying the free/paid gate. */
 export function effective(s: Settings, c: Caps): Settings {
-  return c.customize ? s : { ...s, palette: 'matcha', size: 'm', textLayer: 'front' };
+  // the creature is always in front of the text (no setting): fewer options, nothing to get wrong
+  return c.customize ? { ...s, textLayer: 'front' } : { ...s, palette: 'matcha', size: 'm', textLayer: 'front' };
 }

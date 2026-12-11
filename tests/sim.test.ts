@@ -66,6 +66,20 @@ test('food: the creature finds a way to the food and eats it', () => {
   assert.ok(ate, 'did not reach the food in 4 minutes');
 });
 
+test('eating sometimes shows the delighted burst (wow) and always ends clean', () => {
+  let shown = 0, meals = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const e = world(); e.rnd = seeded(seed * 13 + 1); const c = new Creature(CATERPILLAR, 1, 1, seeded(seed)); c.descend(e);
+    for (let i = 0; i < 30 * 5; i++) c.update(1 / 30, e);
+    e.food = { x: 300, y: 364, vy: 0, landed: { p: e.byId.get(3)!, s: 260 }, left: 1, born: 0, id: 1 };
+    let ate = false, wow = false;
+    for (let i = 0; i < 30 * 240; i++) { c.update(1 / 30, e); if (c.act === 'eat') { ate = true; if (c.wow > 0.3) wow = true; } else if (ate) break; }
+    if (ate) { meals++; if (wow) shown++; assert.equal(c.wow, 0, 'burst must be cleared after the meal'); }
+  }
+  assert.ok(meals >= 8, 'meals ' + meals);
+  assert.ok(shown >= 2 && shown < meals, 'burst should show on some meals but not all: ' + shown + '/' + meals);
+});
+
 test('resize: the creature stays at the same relative place on its element', () => {
   const e = world(); const c = new Creature(CATERPILLAR, 1, 1, seeded(7));
   c.placeOn(e.byId.get(1)!, 250, 1); c.start('idle', 99);

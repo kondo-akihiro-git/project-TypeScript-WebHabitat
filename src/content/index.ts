@@ -163,7 +163,9 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
         food.y = p.y; food.landed = { p, s: food.x - p.x }; break;
       }
       const fr = e.frame;
-      if (!food.landed && fr && py <= fr.y + fr.h && food.y >= fr.y + fr.h && food.x > fr.x + 6 && food.x < fr.x + fr.w - 6) { food.y = fr.y + fr.h; food.landed = { p: fr, s: fr.w + fr.h + (fr.x + fr.w - food.x) }; }
+      // the frame is the body's centre line; the leaf comes to rest on the ground itself, level with the feet
+      const gy = fr ? fr.y + fr.h + (creatures[0]?.R ?? 6) * 0.9 : 0;
+      if (!food.landed && fr && py <= gy && food.y >= gy && food.x > fr.x + 6 && food.x < fr.x + fr.w - 6) { food.y = gy; food.landed = { p: fr, s: fr.w + fr.h + (fr.x + fr.w - food.x) }; }
       if (!food.landed && (food.y > e.docH || food.y > e.view.y + e.view.h + 200)) food = null;
     } else if (food.left <= 0 || performance.now() - food.born > 180000) food = null;
   }
@@ -292,7 +294,7 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
         return { act: c.act, mode: c.mode, off: +c.offscreen.toFixed(1), x: Math.round(c.head.x - v.x), y: Math.round(c.head.y - v.y), alpha: +c.alpha.toFixed(2), onReal, kind: c.surf?.p.kind, stat: c.stat, u: +c.u.toFixed(2), layer: c.occluder ? c.occluder.kind : null, canvas: (c as any).canvas, segs: d0(c), blockedBy: avoid.find(a => c.head.x + c.head.nx * c.R > a.x && c.head.x + c.head.nx * c.R < a.x + a.w && c.head.y + c.head.ny * c.R > a.y && c.head.y + c.head.ny * c.R < a.y + a.h) ?? null, avoidWhy: (avoid as any).why };
       });
       const ft = [...frameTimes].sort((a, b) => a - b), lt = [...logicTimes].sort((a, b) => a - b);
-      front.host.dataset.whStats = JSON.stringify({ n: creatures.length, plats: plats.length, edges: [...graph.values()].reduce((a, b) => a + b.length, 0), avoid: avoid.length, scanMs: Math.round(scanMs), fp50: ft[ft.length >> 1] ?? 0, fp95: ft[Math.floor(ft.length * 0.95)] ?? 0, lp95: lt[Math.floor(lt.length * 0.95)] ?? 0, errors, errs: W.__whErrors ?? [], cs, food: food ? { landed: !!food.landed, left: food.left } : null, profile: profile.id });
+      front.host.dataset.whStats = JSON.stringify({ n: creatures.length, plats: plats.length, edges: [...graph.values()].reduce((a, b) => a + b.length, 0), avoid: avoid.length, scanMs: Math.round(scanMs), fp50: ft[ft.length >> 1] ?? 0, fp95: ft[Math.floor(ft.length * 0.95)] ?? 0, lp95: lt[Math.floor(lt.length * 0.95)] ?? 0, errors, errs: W.__whErrors ?? [], cs, food: food ? { landed: !!food.landed, left: food.left, wow: creatures[0]?.wow ?? 0, y: Math.round(food.y - scrollY) } : null, profile: profile.id });
     };
     setInterval(report, 250);
     addEventListener('message', ev => {

@@ -44,7 +44,7 @@ export class Creature {
   lastShow = -99; lastShowKind = '';
   turnK = 0; turnM = 0;   // turning round: body gathers up (K), its ends swap places over the top (M), then it unfolds
   curl = 0; curlT = 0; stretch = 0; stretchT = 0; headLift = 0; headLiftT = 0;
-  eye = 1; eyeT = 1; blinkIn = 3; blinkT = 0; eyeOpen = 1; breath = 0; squash = 0; eating = 0;
+  eye = 1; eyeT = 1; blinkIn = 3; blinkT = 0; eyeOpen = 1; breath = 0; squash = 0; eating = 0; wow = 0; private wowAt = -2;
   u = 0; uMode: 'in' | 'out' = 'out'; occluder: Platform | null = null;
   look = { x: 0, y: 0 }; lookT = { x: 0, y: 0 }; lookIn = 0;
   ant = [{ a: 0, v: 0 }, { a: 0, v: 0 }];
@@ -550,8 +550,11 @@ export class Creature {
       case 'startled': { this.speed = 0; if (this.actT > 0.8) this.start('curl', rr(rnd, 4, 9)); break; }
       case 'eat': {
         this.speed = 0; this.headLiftT = 0.25; this.eating = (Math.sin(this.t * 9) + 1) / 2;
+        // now and then: a delighted "mmm!" with little burst lines by the face
+        if (this.wowAt === -2) this.wowAt = rnd() < 0.6 ? rr(rnd, 0.5, 2.4) : -1;
+        this.wow = this.wowAt >= 0 && this.actT >= this.wowAt && this.actT < this.wowAt + 1.1 ? Math.sin(Math.PI * (this.actT - this.wowAt) / 1.1) : 0;
         const f = env.food; if (f && f.landed) f.left = Math.max(0, f.left - dt / this.actDur);
-        if (this.actT >= this.actDur || !f) { this.eating = 0; this.start('curl', rr(rnd, 6, 12)); }
+        if (this.actT >= this.actDur || !f) { this.eating = 0; this.wow = 0; this.wowAt = -2; this.start('curl', rr(rnd, 6, 12)); }
         break;
       }
       case 'fade': { this.speed = 0; this.alpha = Math.max(0, 1 - this.actT / this.actDur); if (this.actT >= this.actDur) { this.alpha = 0; this.start('wait', rr(rnd, 1, 3)); } break; }
