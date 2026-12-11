@@ -170,7 +170,7 @@ export class Creature {
     const byId = env.byId;
     if (this.mode === 'surface' && this.surf) {
       const np = byId.get(this.surf.p.id);
-      if (!np) { this.letGo(); return; }
+      if (!np) { this.lostFooting(env); return; }
       const old = prevRects.get(np.id) ?? this.surf.p;
       const moved = Math.abs(old.x - np.x) > 0.5 || Math.abs(old.y - np.y) > 0.5;
       const resized = Math.abs(old.w - np.w) > 0.5 || Math.abs(old.h - np.h) > 0.5;
@@ -179,7 +179,7 @@ export class Creature {
       else if (moved) { const dx = np.x - old.x, dy = np.y - old.y; for (const q of this.path) { q.x += dx; q.y += dy; } this.surf.p = np; const q = perimPoint(np, this.surf.s, this.R); this.head = { x: q.x, y: q.y, nx: q.nx, ny: q.ny }; }
       else this.surf.p = np;
     } else if (this.mode === 'bridge' && this.bridge) {
-      const np = byId.get(this.bridge.to.id); if (!np) { this.letGo(); return; }
+      const np = byId.get(this.bridge.to.id); if (!np) { this.lostFooting(env); return; }
       // re-aim from where the head is now to the (possibly moved) landing point: no jump on arrival
       const b = this.bridge, nb = perimPoint(np, b.ts, this.R);
       b.to = np; b.a = { ...this.head }; b.b = nb; b.len = Math.max(1, Math.hypot(nb.x - this.head.x, nb.y - this.head.y)); b.t = 0;
@@ -188,6 +188,8 @@ export class Creature {
     if (this.occluder === null && this.u > 0) { this.u = 0; }
     this.plan = null; this.pendingEdge = null; this.goalS = null;
   }
+  /** The surface it stood on is gone. In view it lets go; out of view it must not fall from where it is (a long fall far above the window), but re-enter from the top of the window. */
+  private lostFooting(env: Env) { if (this.inView(env) || !this.descend(env)) this.letGo(); }
   private letGo() {
     this.mode = 'drop'; this.surf = null; this.bridge = null;
     this.fall = { vy: 0, ax: this.head.x, ay: this.head.y }; this.silk = { x: this.head.x, y: this.head.y, a: 1 };
