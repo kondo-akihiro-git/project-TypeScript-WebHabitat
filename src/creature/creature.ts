@@ -550,12 +550,12 @@ export class Creature {
         this.speed *= 0.85;
         const f = this.actT / this.actDur, k = this.data.kind as string;
         this.curlT = 0; this.stretchT = 0; this.headLiftT = 0.2;
-        if (k === 'nod') this.headLiftT = Math.sin(this.actT * 7) > 0 ? 0.55 : 0.05;
-        else if (k === 'wave') this.headLiftT = 0.6;
-        else if (k === 'stretch') { this.stretchT = f < 0.6 ? 0.2 : 0; this.headLiftT = 0.45; }
-        else if (k === 'bounce') { if (this.squash < 0.05 && f < 0.8) this.squash = 0.9; this.headLiftT = 0.3; }
-        else if (k === 'curl') { this.curlT = f < 0.55 ? 0.6 : 0; this.headLiftT = 0.4; }
-        else if (k === 'wiggle') this.headLiftT = 0.3 + 0.2 * Math.sin(this.actT * 5);
+        if (k === 'nod') this.headLiftT = Math.sin(this.actT * 7) > 0 ? 1.3 : 0.1;
+        else if (k === 'wave') this.headLiftT = 1.4 + 0.3 * Math.sin(this.actT * 9);
+        else if (k === 'stretch') { this.stretchT = f < 0.6 ? 0.35 : 0; this.headLiftT = 1.1; }
+        else if (k === 'bounce') { if (this.squash < 0.05 && f < 0.8) this.squash = 1.2; this.headLiftT = 0.9 * Math.abs(Math.sin(this.actT * 6)); }
+        else if (k === 'curl') { this.curlT = f < 0.55 ? 0.8 : 0; this.headLiftT = 0.8; }
+        else if (k === 'wiggle') this.headLiftT = 0.9 + 0.6 * Math.sin(this.actT * 8);
         if (this.actT >= this.actDur) this.choose(env);
         break;
       }
