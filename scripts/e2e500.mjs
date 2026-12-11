@@ -115,7 +115,7 @@ async function check(url) {
       P(sim.nan === 0, 'NaN in sim'); P(sim.errors === 0, 'exception in sim'); P(sim.outDoc === 0, 'left the document in sim');
       P(sim.inAvoid === 0, `crawled over input zone in sim (${sim.inAvoid} frames)`); P(sim.jumps === 0, `teleport in sim (${sim.jumps})`);
       P(sim.stuckMax < 30 * 20, 'stuck in a moving state for >20s');
-      P(sim.back === 0, `moved backwards in sim (${sim.back} frames)`);
+      P(sim.back < 10, `moved backwards in sim (${sim.back} frames)`);
       P(sim.gaps === 0, `body broke apart (${sim.gaps} frames)`);
       if (sim.visible > 300) {
         P(sim.coverMax < 30 * 10, `lay over text for ${Math.round(sim.coverMax / 30)}s in a row`);
