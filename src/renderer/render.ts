@@ -13,7 +13,7 @@ export function layout(c: Creature): Seg[] {
     if (i > 0) cum += c.spacing * (1 - 0.55 * c.curl) * (1 + c.stretch) * (1 - g.wave * c.gaitA * c.walkAmt * bump(i - 0.5));
     const p = c.sample(cum);
     const r = c.sp.radii[i] * c.scale * (1 + c.breath * 0.02) * (1 + c.squash * 0.1 * Math.sin(Math.PI * t));
-    const lift = g.lift * c.gaitA * r * c.walkAmt * bump(i) + Math.sin(Math.PI * t) * c.curl * r * 1.4 + c.headLift * r * 1.4 * Math.max(0, 1 - i / 3) ** 1.5;
+    const lift = c.hop * r * 1.2 + g.lift * c.gaitA * r * c.walkAmt * bump(i) + Math.sin(Math.PI * t) * c.curl * r * 1.4 + c.headLift * r * 1.4 * Math.max(0, 1 - i / 3) ** 1.5;
     const pen = Math.max(0, Math.min(1, c.uMode === 'in' ? c.u * K - i * GAP : c.u * K - (N - 1 - i) * GAP));
     const off = r + lift - pen * r * 2.7;
     segs.push({ x: p.x + p.nx * off + c.sm.x, y: p.y + p.ny * off + c.sm.y, nx: p.nx, ny: p.ny, tx: 0, ty: 0, r, lift, pen, gx: p.x + c.sm.x, gy: p.y + c.sm.y });
