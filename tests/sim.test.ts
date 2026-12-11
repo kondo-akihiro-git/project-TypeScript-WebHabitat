@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Creature, type Env } from '../src/creature/creature';
 import { buildGraph } from '../src/world/graph';
-import { perimPoint, perim, remapS } from '../src/world/geom';
+import { perimPoint, perim, remapS, wrap } from '../src/world/geom';
 import { CATERPILLAR } from '../src/species/caterpillar';
 import { PAID_CAPS, FREE_CAPS, type Platform } from '../src/shared/types';
 
@@ -11,7 +11,7 @@ function world(caps = PAID_CAPS): Env {
   const plats = [P(1, 40, 60, 500, 140), P(2, 40, 212, 500, 140), P(3, 40, 364, 500, 140), P(5, 600, 120, 200, 300, 'media'), P(6, 70, 600, 380, 120)];
   const texts = [P(4, 70, 90, 300, 40, 'text', false)];
   const avoid = [{ x: 90, y: 250, w: 200, h: 40 }];
-  return { plats, texts, byId: new Map(plats.map(p => [p.id, p])), graph: buildGraph(plats, avoid, 33), avoid, docW: 900, docH: 900, view: { x: 0, y: 0, w: 900, h: 900 }, mouse: null, caps, weights: { hide: 1, sleep: 1, inspect: 1, walk: 1 }, claimed: new Set(), rnd: seeded(7), textLayer: 'behind', food: null, resizing: false };
+  return { plats, texts, byId: new Map(plats.map(p => [p.id, p])), graph: buildGraph(plats, avoid, 33), avoid, docW: 900, docH: 900, view: { x: 0, y: 0, w: 900, h: 900 }, mouse: null, caps, weights: { hide: 1, sleep: 1, inspect: 1, walk: 1 }, claimed: new Set(), rnd: seeded(7), textLayer: 'behind', foods: [], resizing: false };
 }
 
 test('perimeter geometry: points lie on the boundary with outward normals; remap keeps relative place', () => {
@@ -60,7 +60,7 @@ for (const caps of [PAID_CAPS, FREE_CAPS]) test(`30 simulated minutes: always on
 test('food: the creature finds a way to the food and eats it', () => {
   const e = world(); const c = new Creature(CATERPILLAR, 1, 1, seeded(7)); c.descend(e);
   for (let i = 0; i < 30 * 5; i++) c.update(1 / 30, e);
-  e.food = { x: 300, y: 364, vy: 0, landed: { p: e.byId.get(3)!, s: 260 }, left: 1, born: 0, id: 1 };
+  e.foods = [{ x: 300, y: 364, vy: 0, landed: { p: e.byId.get(3)!, s: 260 }, left: 1, born: 0, id: 1 }];
   let ate = false;
   for (let i = 0; i < 30 * 240 && !ate; i++) { c.update(1 / 30, e); if (c.act === 'eat') ate = true; }
   assert.ok(ate, 'did not reach the food in 4 minutes');
@@ -71,7 +71,7 @@ test('eating sometimes shows the delighted burst (wow) and always ends clean', (
   for (let seed = 1; seed <= 12; seed++) {
     const e = world(); e.rnd = seeded(seed * 13 + 1); const c = new Creature(CATERPILLAR, 1, 1, seeded(seed)); c.descend(e);
     for (let i = 0; i < 30 * 5; i++) c.update(1 / 30, e);
-    e.food = { x: 300, y: 364, vy: 0, landed: { p: e.byId.get(3)!, s: 260 }, left: 1, born: 0, id: 1 };
+    e.foods = [{ x: 300, y: 364, vy: 0, landed: { p: e.byId.get(3)!, s: 260 }, left: 1, born: 0, id: 1 }];
     let ate = false, wow = false;
     for (let i = 0; i < 30 * 240; i++) { c.update(1 / 30, e); if (c.act === 'eat') { ate = true; if (c.wow > 0.3) wow = true; } else if (ate) break; }
     if (ate) { meals++; if (wow) shown++; assert.equal(c.wow, 0, 'burst must be cleared after the meal'); }
@@ -229,4 +229,25 @@ test('click while it is walking along the edge: it stops and answers, with a dif
   assert.ok(new Set(kinds).size >= 4, 'greetings too uniform ' + [...new Set(kinds)]);
   for (let i = 0; i < 90; i++) c.update(1 / 30, e);
   assert.ok(['walk', 'turn', 'idle'].includes(c.act), 'does not walk on afterwards: ' + c.act);
+});
+
+test('food: it crawls the shorter way round, even when the food is behind its heading', () => {
+  let right = 0, runs = 0;
+  for (const seed of [3, 5, 7, 9, 11, 13, 15, 17]) {
+    const e = world(); e.rnd = seeded(seed); const R = CATERPILLAR.radii[0];
+    e.plats = []; e.texts = []; e.byId = new Map(); e.avoid = []; e.edgeOnly = true;
+    e.frame = { id: -7, kind: 'frame', solid: false, backOK: false, el: null, x: R, y: R, w: 900 - 2 * R, h: 900 - 2 * R }; e.byId.set(-7, e.frame); e.graph = buildGraph([], [], 33);
+    const c = new Creature(CATERPILLAR, 1, 1, seeded(seed)); c.descend(e);
+    for (let i = 0; i < 30 * 6; i++) c.update(1 / 30, e);
+    if (c.surf?.p.kind !== 'frame') continue;
+    const P = perim(e.frame), s0 = c.surf.s, dir = c.dir;
+    // 36% of the way round BEHIND it: the old "keep heading" habit would have gone the long way (64%)
+    const sf = wrap(s0 - dir * 0.36 * P, P), q = perimPoint(e.frame, sf, 0);
+    e.foods = [{ x: q.x, y: q.y, vy: 0, landed: { p: e.frame, s: sf }, left: 1, born: 0, id: 1 }]; runs++;
+    for (let i = 0; i < 30 * 14; i++) c.update(1 / 30, e);
+    const sd = ((c.surf!.s - s0 + P * 1.5) % P) - P / 2;      // signed progress along +s, -P/2..P/2
+    if (sd * dir < -40) right++;
+  }
+  assert.ok(runs >= 6, 'runs ' + runs);
+  assert.equal(right, runs, 'it should head for the nearer way: ' + right + '/' + runs);
 });

@@ -5,13 +5,13 @@ import { route, closest, type Graph, type Edge } from '../world/graph';
 import { sOf, contains } from '../world/geom';
 
 export interface PathPt extends Pt { l: number; pid: number; s: number }
-export interface Food { x: number; y: number; vy: number; landed: { p: Platform; s: number } | null; left: number; born: number; id: number; ph?: number; rot?: number; kind?: number }
+export interface Food { x: number; y: number; vy: number; landed: { p: Platform; s: number } | null; left: number; born: number; id: number; ph?: number; rot?: number; kind?: number; gone?: boolean }
 export interface Env {
   plats: Platform[]; byId: Map<number, Platform>; graph: Graph; avoid: Rect[];
   docW: number; docH: number; view: Rect;
   mouse: { x: number; y: number; speed: number } | null;
   caps: Caps; weights: Record<string, number>; claimed: Set<number>; rnd: () => number;
-  textLayer: TextLayer; food: Food | null; resizing: boolean;
+  textLayer: TextLayer; foods: Food[]; resizing: boolean;
   edgeOnly?: boolean;          // live only on the window's own edges (no page surfaces, no hiding, never stands still)
   texts: Platform[];           // blocks of text: never walked on, only avoided (the body must not lie over them)
   frame: Platform | null;      // the window edges, inset by the body radius (walkable from the inside)
@@ -359,7 +359,7 @@ export class Creature {
     for (const [d, len] of order) {
       if (!clear(d, len)) continue;
       this.goalS = target; this.pendingEdge = edge;
-      const hurry = env.food?.landed ? 1.5 : 1;
+      const hurry = env.foods.some(f => f.landed) ? 1.5 : 1;
       if (d !== this.dir && len > 3) { this.stat.turns++; this.start('turn', env.edgeOnly ? 2.4 : 1.8, { then: 'walk' }); this.data.flipped = false; }
       else { this.newGait(env.rnd); this.start('walk', 120, { top: rr(env.rnd, this.sp.speed[0], this.sp.speed[1]) * this.scale * hurry * this.gaitF }); }
       return true;
@@ -502,7 +502,7 @@ export class Creature {
           const e = this.pendingEdge; this.pendingEdge = null;
           if (e) this.takeEdge(e, env);
           else if (this.afterWalk === 'lower') { this.afterWalk = null; if (this.landingBelow(this.head.x, this.head.y, env)) { this.goalS = null; this.letGo(); } else this.start('idle', 1.5); }
-          else if (env.food?.landed && env.food.landed.p.id === sf.p.id && this.nearFood(env)) this.start('eat', 4.5);
+          else if (this.nearFood(env)) this.start('eat', 4.5);
           else if (env.edgeOnly) this.choose(env);
           else this.start('idle', this.dur('short', rnd));
         }
@@ -549,13 +549,15 @@ export class Creature {
       }
       case 'startled': { this.speed = 0; if (this.actT > 0.8) this.start('curl', rr(rnd, 4, 9)); break; }
       case 'eat': {
-        this.speed = 0; this.headLiftT = 0.25; this.eating = (Math.sin(this.t * 9) + 1) / 2;
+        // clearly visible chewing: the head dips and rises, the mouth opens wide and shuts, five times a second or so
+        const chew = Math.sin(this.actT * 11) > 0;
+        this.speed = 0; this.headLiftT = chew ? 0.9 : 0.05; this.eating = chew ? 1 : 0.1;
         // now and then: a delighted "mmm!" with little burst lines by the face
         if (this.wowAt === -2) this.wowAt = rnd() < 0.6 ? rr(rnd, 0.5, 2.4) : -1;
         this.wow = this.wowAt >= 0 && this.actT >= this.wowAt && this.actT < this.wowAt + 1.1 ? Math.sin(Math.PI * (this.actT - this.wowAt) / 1.1) : 0;
-        const f = env.food; if (f && f.landed && this.nearFood(env)) f.left = Math.max(0, f.left - dt / this.actDur);
-        // the food moved away (window resized, page changed): stop chewing at thin air
-        if (this.actT >= this.actDur || !f || !f.landed || !this.nearFood(env)) { this.eating = 0; this.wow = 0; this.wowAt = -2; this.start('curl', rr(rnd, 6, 12)); }
+        const f = this.nearFood(env); if (f) f.left = Math.max(0, f.left - dt / this.actDur);
+        // the food moved away (window resized, page changed) or is gone: stop chewing at thin air
+        if (this.actT >= this.actDur || !f) { this.eating = 0; this.wow = 0; this.wowAt = -2; this.start('curl', rr(rnd, 6, 12)); }
         break;
       }
       case 'fade': { this.speed = 0; this.alpha = Math.max(0, 1 - this.actT / this.actDur); if (this.actT >= this.actDur) { this.alpha = 0; this.start('wait', rr(rnd, 1, 3)); } break; }
@@ -625,26 +627,50 @@ export class Creature {
       if (here && here.id === this.surf.p.id && this.goTo(e.fs, env, e)) return;
       this.plan = null;
     }
-    if (env.food?.landed && this.surf && env.food.landed.p.id === this.surf.p.id) { if (this.goTo(env.food.landed.s, env)) return; }
+    const nf = this.nearestFood(env); if (nf && this.surf && nf.landed!.p.id === this.surf.p.id) { if (this.goToShortest(nf.landed!.s, env)) return; }
     this.start('idle', rr(env.rnd, 1.5, 4));
   }
 
-  private nearFood(env: Env) {
-    const f = env.food; if (!f || !f.landed) return false;
-    return Math.hypot(this.head.x - f.x, this.head.y - f.y) < 14 * this.scale + 8;
+  /** The food within reach of the mouth (nearest first), or null. */
+  private nearFood(env: Env): Food | null {
+    let best: Food | null = null, bd = 14 * this.scale + 8;
+    for (const f of env.foods) { if (!f.landed || f.left <= 0) continue; const d = Math.hypot(this.head.x - f.x, this.head.y - f.y); if (d < bd) { bd = d; best = f; } }
+    return best;
+  }
+  /** How far to crawl to a food: along the window frame the shorter way round, else straight-line. */
+  private foodDist(f: Food): number {
+    const sf = this.surf!;
+    if (f.landed && f.landed.p.id === sf.p.id) { const P = perim(sf.p), fwd = wrap(f.landed.s - sf.s, P); return Math.min(fwd, P - fwd); }
+    return 1e4 + Math.hypot(this.head.x - f.x, this.head.y - f.y);
+  }
+  /** The nearest food that has landed (by the way the creature would crawl). */
+  private nearestFood(env: Env): Food | null {
+    if (!this.surf) return null;
+    let best: Food | null = null, bd = 1e12;
+    for (const f of env.foods) { if (!f.landed || f.left <= 0) continue; const d = this.foodDist(f); if (d < bd) { bd = d; best = f; } }
+    return best;
+  }
+  /** goTo, but the shorter way round (no habit of keeping its heading when the food is just behind). */
+  private goToShortest(target: number, env: Env): boolean {
+    const sf = this.surf!, P = perim(sf.p), fwd = wrap(target - sf.s, P);
+    const d: 1 | -1 = fwd <= P - fwd ? 1 : -1;
+    return this.goTo(target, env, null, d) || this.goTo(target, env);
   }
 
   private seekFood(env: Env) {
-    const f = env.food;
-    if (!f || !f.landed || f.left <= 0 || this.act === 'eat' || this.mode !== 'surface' || !this.surf) return;
-    if (this.data.foodId === f.id || this.act === 'turn' || this.act === 'cross') return;
+    if (this.act === 'eat' || this.mode !== 'surface' || !this.surf || this.act === 'turn' || this.act === 'cross') return;
+    let f = this.nearestFood(env); if (!f) return;
+    // keep heading for the food it already chose unless another has become clearly nearer (no dithering)
+    const cur = env.foods.find(x => x.id === this.data.foodId && x.landed && x.left > 0);
+    if (cur && this.foodDist(cur) <= this.foodDist(f) * 1.3 + 20) f = cur;
+    if (this.data.foodId === f.id) return;
     const here = this.surf.p.id;
-    if (here === f.landed.p.id) {
+    if (here === f.landed!.p.id) {
       if (this.nearFood(env)) { this.start('eat', 4.5); return; }
       this.u = 0; this.occluder = null;
-      if (this.goTo(f.landed.s, env)) { this.data.foodId = f.id; return; }
+      if (this.goToShortest(f.landed!.s, env)) { this.data.foodId = f.id; return; }
     }
-    const r = route(env.graph, here, f.landed.p.id);
+    const r = route(env.graph, here, f.landed!.p.id);
     if (r && r.length) { this.plan = r.slice(1); this.u = 0; if (this.goTo(r[0].fs, env, r[0])) { this.data.foodId = f.id; return; } }
     // no way there by crawling: come down on a thread right above it
     if (env.view.y < f.y && f.y < env.view.y + env.view.h && env.caps) { if (this.descend(env, f.x)) this.data.foodId = f.id; }

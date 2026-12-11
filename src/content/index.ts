@@ -30,7 +30,7 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
     const root = host.attachShadow({ mode: 'closed' });
     const st = document.createElement('style'); st.textContent = ':host{pointer-events:none}@media print{:host{display:none!important}}canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}';
     const cv = document.createElement('canvas'); root.append(st, cv);
-    return { host, cv, ctx: cv.getContext('2d')!, dirty: [] as number[][] };
+    return { host, root, cv, ctx: cv.getContext('2d')!, dirty: [] as number[][] };
   };
   const front = mkHost('2147483646'), back = mkHost('-2147483647');
 
@@ -40,7 +40,8 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
   let prevRects = new Map<number, Rect>();
   const creatures: Creature[] = [];
   const lastSegs = new Map<Creature, { x: number; y: number; r: number }[]>();
-  let food: Food | null = null, foodSeq = 0;
+  let foods: Food[] = [], foodSeq = 0;
+  const MAX_FOOD = 5;
   let mouse = { x: -999, y: -999, speed: 0, t: 0 };
   let lastCtx = { x: -1, y: -1 };
   let seed = (Math.random() * 1e9) | 0;
@@ -61,7 +62,7 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
     const old = frameP;
     if (old && Math.abs(old.x - nu.x) < 0.01 && Math.abs(old.y - nu.y) < 0.01 && Math.abs(old.w - nu.w) < 0.01 && Math.abs(old.h - nu.h) < 0.01) return;
     frameP = nu; byId.set(nu.id, nu);
-    if (old && food?.landed?.p.id === nu.id) { food.x += nu.x - old.x; food.y += nu.y - old.y; food.landed.p = nu; }
+    if (old) for (const fd of foods) if (fd.landed?.p.id === nu.id) { fd.x += nu.x - old.x; fd.y += nu.y - old.y; fd.landed.p = nu; }
     if (old) for (const c of creatures) c.frameChanged(old, nu);
   }
   const palette = () => { const sp = species(); return sp.palettes.find(p => p.id === eff.palette && (!p.premium || caps.customize)) ?? sp.palettes[0]; };
@@ -74,7 +75,7 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
     return {
       plats, texts, byId, graph, avoid, docW: d.w, docH: d.h, view: view(),
       mouse: mouse.t > performance.now() - 500 ? { x: mouse.x + scrollX, y: mouse.y + scrollY, speed: mouse.speed } : null,
-      caps, weights: profile.weights, claimed, rnd, textLayer: eff.textLayer, food, resizing: performance.now() < resizingUntil, frame: frameP, edgeOnly: true,
+      caps, weights: profile.weights, claimed, rnd, textLayer: eff.textLayer, foods, resizing: performance.now() < resizingUntil, frame: frameP, edgeOnly: true,
     };
   }
 
@@ -87,7 +88,7 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
     graph = buildGraph(plats, avoid, reach);
     const e = env();
     for (const c of creatures) c.rebind(e, prevRects);
-    if (food?.landed) { const np = byId.get(food.landed.p.id); if (np) { food.x += np.x - food.landed.p.x; food.y += np.y - food.landed.p.y; food.landed.p = np; } else food.landed = null; }
+    for (const fd of foods) if (fd.landed) { const np = byId.get(fd.landed.p.id); if (np) { fd.x += np.x - fd.landed.p.x; fd.y += np.y - fd.landed.p.y; fd.landed.p = np; } else fd.landed = null; }
     population();
   }
   function population() {
@@ -115,7 +116,7 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
       updateFrame();
       const e = env();
       mouse.speed *= 0.85;
-      stepFood(step, e);
+      stepFoods(step, e);
       paintAll(e, reduced ? step * 0.5 : step, real);
     } catch (err) {
       errors++; if (__TEST__) (W.__whErrors ??= []).push(String((err as any)?.stack || err).slice(0, 300));
@@ -140,7 +141,7 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
         if (__TEST__) logicMs += performance.now() - tl;
         const L = wantsBack(c, segs, eff.textLayer) ? back : front;
         if (__TEST__) (c as any).canvas = L === back ? 'back' : 'front';
-        if (food && c.id === 1) { drawFood(front.ctx, c, food, scrollX, scrollY); const m = 20 * c.scale; front.dirty.push([food.x - scrollX - m, food.y - scrollY - m, 2 * m, 2 * m]); }
+        if (c.id === 1) for (const fd of foods) { drawFood(front.ctx, c, fd, scrollX, scrollY); const m = 20 * c.scale; front.dirty.push([fd.x - scrollX - m, fd.y - scrollY - m, 2 * m, 2 * m]); }
         drawCreature(L.ctx, c, segs, palette(), scrollX, scrollY);
         let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
         for (const g of segs) { x0 = Math.min(x0, g.x); y0 = Math.min(y0, g.y); x1 = Math.max(x1, g.x); y1 = Math.max(y1, g.y); }
@@ -151,8 +152,11 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
     }
   }
 
-  function stepFood(dt: number, e: Env) {
-    if (!food) return;
+  function stepFoods(dt: number, e: Env) {
+    for (const fd of foods) stepOne(fd, dt, e);
+    foods = foods.filter(fd => !fd.gone);
+  }
+  function stepOne(food: Food, dt: number, e: Env) {
     if (!food.landed) {
       // a leaf: slow, swaying side to side and tilting with the sway, never straight down
       // light foods (leaf, clover, flower) drift; heavy ones (berry, apple) drop almost straight
@@ -169,8 +173,8 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
       // the frame is the body's centre line; the leaf comes to rest on the ground itself, level with the feet
       const gy = fr ? fr.y + fr.h + (creatures[0]?.R ?? 6) * 0.9 : 0;
       if (!food.landed && fr && food.y >= gy && food.x > fr.x - R0 && food.x < fr.x + fr.w + R0) { food.y = gy; food.landed = { p: fr, s: fr.w + fr.h + (fr.x + fr.w - Math.min(fr.x + fr.w, Math.max(fr.x, food.x))) }; }
-      if (!food.landed && (food.y > e.docH || food.y > e.view.y + e.view.h + 200)) food = null;
-    } else if (food.left <= 0 || performance.now() - food.born > 180000) food = null;
+      if (!food.landed && (food.y > e.docH || food.y > e.view.y + e.view.h + 200)) food.gone = true;
+    } else if (food.left <= 0 || performance.now() - food.born > 180000) food.gone = true;
     else if (food.landed.p.kind === 'frame' && e.frame) {
       // resting on the window floor: gravity keeps it there when the window is resized or zoomed
       const fr = e.frame, R0 = creatures[0]?.R ?? 6;
@@ -180,9 +184,19 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
   }
   function feed(clientX?: number, clientY?: number) {
     const c = creatures[0];
-    const x = clientX !== undefined && clientX >= 0 ? clientX + scrollX : (c && c.alpha > 0 ? c.head.x + (rnd() < 0.5 ? -1 : 1) * 60 : scrollX + innerWidth / 2);
+    if (foods.length >= MAX_FOOD) { warnTooMuch(); return; }
+    const x = clientX !== undefined && clientX >= 0 ? clientX + scrollX : (c && c.alpha > 0 ? c.head.x + (rnd() < 0.5 ? -1 : 1) * (60 + rnd() * 140) : scrollX + innerWidth / 2 + (rnd() - 0.5) * 200);
     const y = clientY !== undefined && clientY >= 0 ? clientY + scrollY : scrollY + 10;
-    food = { x, y, vy: 0, landed: null, left: 1, born: performance.now(), id: ++foodSeq, ph: rnd() * 6.28, rot: 0, kind: Math.floor(rnd() * 5) };
+    foods.push({ x, y, vy: 0, landed: null, left: 1, born: performance.now(), id: ++foodSeq, ph: rnd() * 6.28, rot: 0, kind: Math.floor(rnd() * 5) });
+  }
+  /** More than five foods at once is too many: say so (a small notice at the bottom of the window) and do not add another. */
+  let warnT = 0;
+  function warnTooMuch() {
+    if (performance.now() - warnT < 1500) return; warnT = performance.now();
+    const d = document.createElement('div'); d.textContent = 'えさのあげすぎです(同時に5個まで)';
+    d.style.cssText = 'position:absolute;left:50%;bottom:24px;transform:translateX(-50%);background:#33432b;color:#fff;font:600 13px/1.4 system-ui,sans-serif;padding:8px 14px;border-radius:999px;box-shadow:0 2px 10px #0003;pointer-events:none;opacity:0;transition:opacity .25s';
+    front.root.append(d); requestAnimationFrame(() => { d.style.opacity = '1'; });
+    setTimeout(() => { d.style.opacity = '0'; setTimeout(() => d.remove(), 300); }, 2400);
   }
 
   function startLoop() { if (running) return; running = true; last = performance.now(); raf = requestAnimationFrame(frame); }
@@ -303,7 +317,7 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
         return { act: c.act, mode: c.mode, off: +c.offscreen.toFixed(1), x: Math.round(c.head.x - v.x), y: Math.round(c.head.y - v.y), alpha: +c.alpha.toFixed(2), onReal, kind: c.surf?.p.kind, stat: c.stat, u: +c.u.toFixed(2), layer: c.occluder ? c.occluder.kind : null, canvas: (c as any).canvas, segs: d0(c), blockedBy: avoid.find(a => c.head.x + c.head.nx * c.R > a.x && c.head.x + c.head.nx * c.R < a.x + a.w && c.head.y + c.head.ny * c.R > a.y && c.head.y + c.head.ny * c.R < a.y + a.h) ?? null, avoidWhy: (avoid as any).why };
       });
       const ft = [...frameTimes].sort((a, b) => a - b), lt = [...logicTimes].sort((a, b) => a - b);
-      front.host.dataset.whStats = JSON.stringify({ n: creatures.length, plats: plats.length, edges: [...graph.values()].reduce((a, b) => a + b.length, 0), avoid: avoid.length, scanMs: Math.round(scanMs), fp50: ft[ft.length >> 1] ?? 0, fp95: ft[Math.floor(ft.length * 0.95)] ?? 0, lp95: lt[Math.floor(lt.length * 0.95)] ?? 0, errors, errs: W.__whErrors ?? [], cs, food: food ? { landed: !!food.landed, left: food.left, wow: creatures[0]?.wow ?? 0, y: Math.round(food.y - scrollY) } : null, profile: profile.id });
+      front.host.dataset.whStats = JSON.stringify({ n: creatures.length, plats: plats.length, edges: [...graph.values()].reduce((a, b) => a + b.length, 0), avoid: avoid.length, scanMs: Math.round(scanMs), fp50: ft[ft.length >> 1] ?? 0, fp95: ft[Math.floor(ft.length * 0.95)] ?? 0, lp95: lt[Math.floor(lt.length * 0.95)] ?? 0, errors, errs: W.__whErrors ?? [], cs, food: foods[0] ? { landed: !!foods[0].landed, left: foods[0].left, wow: creatures[0]?.wow ?? 0, y: Math.round(foods[0].y - scrollY) } : null, foods: foods.map(f => ({ landed: !!f.landed, x: Math.round(f.x - scrollX), y: Math.round(f.y - scrollY), left: +f.left.toFixed(2) })), profile: profile.id });
     };
     setInterval(report, 250);
     addEventListener('message', ev => {
