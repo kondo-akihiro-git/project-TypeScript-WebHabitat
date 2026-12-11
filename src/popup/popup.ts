@@ -8,7 +8,6 @@ const get = async (): Promise<Settings> => ({ ...DEFAULT_SETTINGS, ...((await ch
 const save = (s: Settings) => chrome.storage.local.set({ settings: s });
 
 (async () => {
-  if (new URLSearchParams(location.search).has('welcome')) $('welcome').style.display = 'block';
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   let url: URL | null = null; try { url = new URL(tab.url!); } catch {}
   const web = !!url && /^https?:$/.test(url.protocol);
@@ -18,7 +17,7 @@ const save = (s: Settings) => chrome.storage.local.set({ settings: s });
     s = await get();
     const ent = (await chrome.storage.local.get('entitlement')).entitlement; const paid = !!ent?.valid;
     ($('enabled') as HTMLInputElement).checked = s.enabled;
-    ($('scope') as HTMLSelectElement).value = s.all ? 'all' : 'site';
+    document.querySelectorAll<HTMLInputElement>('input[name=scope]').forEach(r => r.checked = r.value === (s.all ? 'all' : 'site'));
     ($('hideHere') as HTMLInputElement).checked = !!url && s.disabledHosts.includes(url.hostname);
     sp.value = s.species;
     const pals = speciesById(s.species).palettes;
@@ -37,25 +36,26 @@ const save = (s: Settings) => chrome.storage.local.set({ settings: s });
     if (!url) return; const on = (e.target as HTMLInputElement).checked;
     s.disabledHosts = on ? [...new Set([...s.disabledHosts, url.hostname])] : s.disabledHosts.filter(h => h !== url!.hostname); await save(s);
   };
-  $('scope').onchange = async e => {
-    const v = (e.target as HTMLSelectElement).value;
+  document.querySelectorAll<HTMLInputElement>('input[name=scope]').forEach(r => r.onchange = async () => {
+    const v = r.value;
     if (v === 'all') s.all = await chrome.permissions.request({ origins: ['<all_urls>'] });
     else { s.all = false; if (url && web) { const pat = `${url.origin}/*`; if (await chrome.permissions.request({ origins: [pat] })) s.sites = [...new Set([...s.sites, pat])]; } }
     await save(s); await render();
-  };
+  });
   $('try').onclick = async () => {
-    if (!web) { $('msg').textContent = 'このページでは使えません。'; return; }
+    // on pages the extension cannot run in (new tab, settings, store…) open the built-in practice page instead
+    if (!web) { await chrome.tabs.create({ url: chrome.runtime.getURL('dist/demo.html') }); window.close(); return; }
     await chrome.scripting.executeScript({ target: { tabId: tab.id! }, files: ['dist/content.js'] }); window.close();
   };
   $('feed').onclick = async () => { await chrome.runtime.sendMessage({ type: 'wh-feed-active' }); window.close(); };
   $('buy').onclick = async () => {
     const r = await fetch(`${API_BASE}/checkout/create`, { method: 'POST' }).then(r => r.json()).catch(() => null);
-    if (r?.url) chrome.tabs.create({ url: r.url }); else $('msg').textContent = '購入ページを開けませんでした。時間をおいてお試しください。';
+    if (r?.url) chrome.tabs.create({ url: r.url }); else $('licmsg').textContent = '購入ページを開けませんでした。時間をおいてお試しください。';
   };
   $('act').onclick = async () => {
-    $('msg').textContent = '確認中…';
+    $('licmsg').textContent = '確認中…';
     const r = await activate(($('key') as HTMLInputElement).value);
-    $('msg').textContent = r.ok ? '認証しました。有料機能が使えます。' : ({ format: 'キーの形式が正しくありません。', network: '通信できませんでした。', invalid: 'このキーは無効です。', limit: '認証できる端末数の上限です。', signature: '応答を検証できませんでした。' } as any)[r.error!] || '認証に失敗しました。';
+    $('licmsg').textContent = r.ok ? '認証しました。有料機能が使えます。' : ({ format: 'キーの形式が正しくありません。', network: '通信できませんでした。', invalid: 'このキーは無効です。', limit: '認証できる端末数の上限です。', signature: '応答を検証できませんでした。' } as any)[r.error!] || '認証に失敗しました。';
     await render();
   };
   $('opts').onclick = e => { e.preventDefault(); chrome.tabs.create({ url: SITE + '/support.html' }); };

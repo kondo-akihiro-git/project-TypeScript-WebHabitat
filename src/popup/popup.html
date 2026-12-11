@@ -1,32 +1,57 @@
 <!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Web Habitat</title>
 <style>
-:root{font:14px/1.5 system-ui,-apple-system,"Hiragino Sans",sans-serif;--g:#6f9e55;--bg:#f7faf3;--fg:#2c3a22}
-body{width:300px;margin:0;padding:14px;background:var(--bg);color:var(--fg)}
-h1{font-size:15px;margin:0 0 8px;display:flex;gap:8px;align-items:center}
-.row{display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-top:1px solid #dfe8d6}
-button{font:inherit;border:0;border-radius:8px;padding:7px 12px;background:var(--g);color:#fff;cursor:pointer}
-button.ghost{background:#e6eedf;color:var(--fg)}select,input[type=text]{font:inherit}
-input[type=text]{width:100%;box-sizing:border-box;padding:7px;border-radius:8px;border:1px solid #cbd8c0;background:#fff}
-.badge{font-size:11px;padding:2px 8px;border-radius:9px;background:var(--g);color:#fff}.badge.free{background:#b9c7ad}
-small{opacity:.7}#msg{min-height:1.4em;font-size:12px}.welcome{background:#e6eedf;padding:8px 10px;border-radius:8px;margin-bottom:10px;display:none}
-.lock{font-size:11px;opacity:.6}
-@media (pointer:coarse){body{width:auto;max-width:560px;margin:0 auto;font-size:16px;padding:18px}select,button,input[type=text]{font-size:16px;min-height:40px}.desk{display:none}}
+:root{font:13px/1.45 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;--g:#5c9a3f;--g2:#4a8231;--bg:#f4f6f1;--card:#fff;--fg:#1f2a18;--mut:#6b7863;--line:#e3e9dc;--chip:#eef3e8}
+@media (prefers-color-scheme:dark){:root{--bg:#161a14;--card:#1f251c;--fg:#e8efe2;--mut:#9aa893;--line:#2c3527;--chip:#283123}}
+*{box-sizing:border-box}
+body{width:340px;margin:0;padding:14px;background:var(--bg);color:var(--fg)}
+header{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.logo{width:34px;height:34px;border-radius:10px;background:var(--g);display:grid;place-items:center;font-size:19px}
+header h1{font-size:15px;margin:0;line-height:1.2}header small{color:var(--mut);display:block;font-size:11px}
+.badge{margin-left:auto;font-size:11px;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--g);color:#fff}.badge.free{background:var(--chip);color:var(--mut)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px 14px;margin-bottom:10px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:42px}
+.row+.row{border-top:1px solid var(--line)}
+.row .t{display:flex;flex-direction:column}.row .t small{color:var(--mut);font-size:11px}
+.sw{appearance:none;width:40px;height:24px;border-radius:99px;background:#c4cdbc;position:relative;cursor:pointer;transition:.15s;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.15s;box-shadow:0 1px 2px #0003}
+.sw:checked{background:var(--g)}.sw:checked::after{left:19px}
+.seg{display:flex;background:var(--chip);border-radius:10px;padding:3px;gap:2px}
+.seg label{padding:5px 10px;border-radius:8px;cursor:pointer;font-size:12px;color:var(--mut);white-space:nowrap}
+.seg input{display:none}.seg input:checked+span{color:#fff}
+.seg label:has(input:checked){background:var(--g);color:#fff;font-weight:600}
+select{font:inherit;color:var(--fg);background:var(--chip);border:0;border-radius:9px;padding:6px 26px 6px 10px;max-width:150px}
+select:disabled{opacity:.45}
+.lock{font-size:10px;font-weight:600;color:var(--g2);background:var(--chip);border-radius:99px;padding:1px 7px;margin-left:6px}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+button{font:inherit;border:0;border-radius:11px;padding:10px 12px;background:var(--g);color:#fff;font-weight:600;cursor:pointer}
+button:hover{background:var(--g2)}button.ghost{background:var(--card);color:var(--fg);border:1px solid var(--line)}button.ghost:hover{background:var(--chip)}
+details{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin-bottom:8px}
+summary{cursor:pointer;font-weight:600;list-style:none;display:flex;justify-content:space-between}summary::after{content:"＋";color:var(--mut)}details[open] summary::after{content:"－"}
+input[type=text]{width:100%;font:inherit;padding:9px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--fg);margin-top:8px}
+#msg{min-height:1.3em;font-size:12px;color:var(--mut);margin-top:6px}
+.foot{text-align:center;font-size:11px}.foot a{color:var(--mut)}
+@media (pointer:coarse){body{width:auto;max-width:560px;margin:0 auto;font-size:15px;padding:18px}.desk{display:none}}
 </style></head><body>
-<div class="welcome" id="welcome">ようこそ。「このページで試す」を押すと、いもむしが糸でおりてきます。</div>
-<h1>Web Habitat <span class="badge free" id="plan">無料版</span></h1>
-<div class="row"><span>表示する</span><input type="checkbox" id="enabled"></div>
-<div class="row"><span>表示する場所</span><select id="scope"><option value="site">このサイトだけ</option><option value="all">すべてのサイト</option></select></div>
-<div class="row"><span>このサイトでは隠す</span><input type="checkbox" id="hideHere"></div>
-<div class="row"><span>生き物</span><select id="species"></select></div>
-<div class="row"><span>大きさ <span class="lock" data-paid>有料版</span></span><select id="size" data-paid-input><option value="s">小</option><option value="m">中</option><option value="l">大</option></select></div>
-<div class="row"><span>色 <span class="lock" data-paid>有料版</span></span><select id="palette" data-paid-input></select></div>
-<div class="row"><span>文字との前後 <span class="lock" data-paid>有料版</span></span><select id="textLayer" data-paid-input><option value="front">文字の手前</option><option value="behind">文字の奥</option></select></div>
-<div class="row"><button id="try">このページで試す</button><button class="ghost" id="feed">えさをあげる</button></div>
-<div class="row desk"><small>右クリック「ここにえさを置く」、Alt+Shift+F でもえさをあげられます。</small></div>
-<div id="lic" style="border-top:1px solid #dfe8d6;padding-top:8px">
-  <div id="buyBox"><button id="buy">480円で有料版にする</button> <small>買い切り</small></div>
-  <div style="margin-top:8px"><input type="text" id="key" placeholder="ライセンスキー WH-XXXXX-XXXXX-XXXXX-XXXXX"><div style="margin-top:6px"><button class="ghost" id="act">認証する</button></div></div>
-  <div id="msg"></div>
+<header><div class="logo">🐛</div><div><h1>Web Habitat</h1><small>ページの上で暮らすいもむし</small></div><span class="badge free" id="plan">無料版</span></header>
+<div class="card">
+  <div class="row"><div class="t"><span>いもむしを表示</span></div><input type="checkbox" class="sw" id="enabled"></div>
+  <div class="row"><div class="t"><span>表示する場所</span></div>
+    <div class="seg" id="scope"><label><input type="radio" name="scope" value="site"><span>このサイト</span></label><label><input type="radio" name="scope" value="all"><span>すべて</span></label></div></div>
+  <div class="row"><div class="t"><span>このサイトでは隠す</span></div><input type="checkbox" class="sw" id="hideHere"></div>
 </div>
-<div class="row"><a href="#" id="opts"><small>サポート・プライバシー</small></a></div>
+<div class="card">
+  <div class="row"><span>生き物</span><select id="species"></select></div>
+  <div class="row"><span>大きさ<span class="lock" data-paid>有料</span></span><select id="size" data-paid-input><option value="s">小</option><option value="m">中</option><option value="l">大</option></select></div>
+  <div class="row"><span>色<span class="lock" data-paid>有料</span></span><select id="palette" data-paid-input></select></div>
+  <div class="row"><span>文字との前後<span class="lock" data-paid>有料</span></span><select id="textLayer" data-paid-input><option value="front">文字の手前</option><option value="behind">文字の奥</option></select></div>
+</div>
+<div class="actions"><button id="try">試してみる</button><button class="ghost" id="feed">えさをあげる</button></div>
+<div class="desk" style="color:var(--mut);font-size:11px;margin:-2px 2px 10px">右クリック「ここにえさを置く」、Alt+Shift+F でもえさをあげられます。</div>
+<div id="msg" style="margin:-4px 2px 8px"></div>
+<details id="lic"><summary>ライセンス</summary>
+  <div id="buyBox" style="margin-top:10px"><button id="buy" style="width:100%">480円で有料版にする（買い切り）</button></div>
+  <input type="text" id="key" placeholder="WH-XXXXX-XXXXX-XXXXX-XXXXX"><div style="margin-top:8px"><button class="ghost" id="act" style="width:100%">キーを認証する</button></div>
+  <div id="licmsg" style="font-size:12px;color:var(--mut);margin-top:6px"></div>
+</details>
+<div class="foot"><a href="#" id="opts">サポート・プライバシー</a></div>
 <script src="popup.js"></script></body></html>

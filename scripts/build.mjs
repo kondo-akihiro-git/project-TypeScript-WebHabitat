@@ -7,6 +7,7 @@ async function bundle(outdir, test) {
   const define = { __TEST__: String(test) };
   await build({ ...common, define, minify: !test, entryPoints: { content: 'src/content/index.ts', background: 'src/background/sw.ts', popup: 'src/popup/popup.ts' }, outdir: outdir + '/dist' });
   cpSync('src/popup/popup.html', outdir + '/dist/popup.html');
+  cpSync('src/popup/demo.html', outdir + '/dist/demo.html');
 }
 await bundle('extension', false);
 // test build: same code + test harness, content script on every page (no permission prompt needed in automation)
