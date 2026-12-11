@@ -8,6 +8,7 @@ async function bundle(outdir, test, ownerKey = '') {
   await build({ ...common, define, minify: !test, entryPoints: { content: 'src/content/index.ts', background: 'src/background/sw.ts', popup: 'src/popup/popup.ts' }, outdir: outdir + '/dist' });
   cpSync('src/popup/popup.html', outdir + '/dist/popup.html');
   cpSync('src/popup/demo.html', outdir + '/dist/demo.html');
+  if (outdir !== 'extension') cpSync('extension/_locales', outdir + '/_locales', { recursive: true });
 }
 await bundle('extension', false);
 // test build: same code + test harness, content script on every page (no permission prompt needed in automation)
@@ -27,4 +28,4 @@ if (process.env.OWNER_KEY) {
   o.name += ' (owner)'; o.host_permissions = [...(o.host_permissions || []), '<all_urls>']; o.content_scripts = [{ matches: ['<all_urls>'], js: ['dist/content.js'], run_at: 'document_idle' }];
   writeFileSync('release-owner/ext/manifest.json', JSON.stringify(o, null, 1));
 }
-if (process.argv.includes('--zip')) { mkdirSync('release', { recursive: true }); rmSync('release/web-habitat.zip', { force: true }); execSync('cd extension && zip -qr ../release/web-habitat.zip manifest.json dist icons', { stdio: 'inherit' }); }
+if (process.argv.includes('--zip')) { mkdirSync('release', { recursive: true }); rmSync('release/web-habitat.zip', { force: true }); execSync('cd extension && zip -qr ../release/web-habitat.zip manifest.json dist icons _locales', { stdio: 'inherit' }); }

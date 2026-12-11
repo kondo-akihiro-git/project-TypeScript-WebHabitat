@@ -1,0 +1,125 @@
+{
+ "extName": {
+  "message": "Una oruga que vive en tu página"
+ },
+ "extDesc": {
+  "message": "Una pequeña oruga vive tranquila en un rincón de tu navegador. No recopila ni envía el contenido de las páginas."
+ },
+ "cmdFeed": {
+  "message": "Dar de comer a la oruga"
+ },
+ "menuFeed": {
+  "message": "Poner comida aquí (oruga)"
+ },
+ "subtitle": {
+  "message": "Una pequeña oruga vive tranquila en un rincón de tu navegador"
+ },
+ "planFree": {
+  "message": "Gratis"
+ },
+ "planPaid": {
+  "message": "De pago"
+ },
+ "show": {
+  "message": "Mostrar la oruga"
+ },
+ "species": {
+  "message": "Criatura"
+ },
+ "size": {
+  "message": "Tamaño"
+ },
+ "sizeS": {
+  "message": "Pequeño"
+ },
+ "sizeM": {
+  "message": "Mediano"
+ },
+ "sizeL": {
+  "message": "Grande"
+ },
+ "color": {
+  "message": "Color"
+ },
+ "paidTag": {
+  "message": "De pago"
+ },
+ "tryBtn": {
+  "message": "Probar"
+ },
+ "feedBtn": {
+  "message": "Dar de comer"
+ },
+ "hint": {
+  "message": "También puedes dar de comer con clic derecho en «Poner comida aquí» o con Alt+Shift+F."
+ },
+ "permDenied": {
+  "message": "Se necesita permiso para mostrarla en todos los sitios."
+ },
+ "licHeading": {
+  "message": "¿Ya compraste?"
+ },
+ "licDesc": {
+  "message": "Introduce la clave de licencia que recibiste por correo tras la compra para activar las funciones de pago. También puedes usarla en otros navegadores (hasta 5)."
+ },
+ "licPaidNow": {
+  "message": "Tienes la versión de pago"
+ },
+ "buy": {
+  "message": "Obtener la versión de pago por 480 ¥ (pago único)"
+ },
+ "act": {
+  "message": "Verificar clave"
+ },
+ "checking": {
+  "message": "Comprobando…"
+ },
+ "licOk": {
+  "message": "Verificada. Las funciones de pago están activadas."
+ },
+ "buyFail": {
+  "message": "No se pudo abrir la página de compra. Inténtalo más tarde."
+ },
+ "errFormat": {
+  "message": "El formato de la clave no es válido."
+ },
+ "errNetwork": {
+  "message": "No se pudo conectar."
+ },
+ "errInvalid": {
+  "message": "Esta clave no es válida."
+ },
+ "errLimit": {
+  "message": "Se alcanzó el límite de dispositivos verificados."
+ },
+ "errSignature": {
+  "message": "No se pudo verificar la respuesta."
+ },
+ "errGeneric": {
+  "message": "Falló la verificación."
+ },
+ "support": {
+  "message": "Soporte y privacidad"
+ },
+ "foodWarn": {
+  "message": "¡Demasiada comida! (hasta 5 a la vez)"
+ },
+ "sp_caterpillar": {
+  "message": "Oruga"
+ },
+ "pal_matcha": {
+  "message": "Matcha"
+ },
+ "pal_lemon": {
+  "message": "Limón"
+ },
+ "pal_sakura": {
+  "message": "Sakura"
+ },
+ "pal_sora": {
+  "message": "Cielo"
+ },
+ "pal_fuji": {
+  "message": "Glicina"
+ }
+}

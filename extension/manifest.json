@@ -1,14 +1,41 @@
 {
   "manifest_version": 3,
-  "name": "Web Habitat",
+  "name": "__MSG_extName__",
   "version": "0.3.1",
-  "description": "いつものウェブページに、小さないもむしが住み始めます。ページ内容の収集・送信はしません。",
+  "description": "__MSG_extDesc__",
   "minimum_chrome_version": "120",
-  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
-  "action": { "default_popup": "dist/popup.html", "default_title": "Web Habitat" },
-  "background": { "service_worker": "dist/background.js" },
-  "permissions": ["storage", "activeTab", "scripting", "alarms", "contextMenus"],
-  "optional_host_permissions": ["<all_urls>"],
-  "host_permissions": ["https://web-habitat-api.web-habitat.workers.dev/*"],
-  "commands": { "feed": { "suggested_key": { "default": "Alt+Shift+F" }, "description": "いもむしにえさをあげる" } }
+  "icons": {
+    "16": "icons/16.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "action": {
+    "default_popup": "dist/popup.html",
+    "default_title": "__MSG_extName__"
+  },
+  "background": {
+    "service_worker": "dist/background.js"
+  },
+  "permissions": [
+    "storage",
+    "activeTab",
+    "scripting",
+    "alarms",
+    "contextMenus"
+  ],
+  "optional_host_permissions": [
+    "<all_urls>"
+  ],
+  "host_permissions": [
+    "https://web-habitat-api.web-habitat.workers.dev/*"
+  ],
+  "commands": {
+    "feed": {
+      "suggested_key": {
+        "default": "Alt+Shift+F"
+      },
+      "description": "__MSG_cmdFeed__"
+    }
+  },
+  "default_locale": "en"
 }

@@ -1,0 +1,125 @@
+{
+ "extName": {
+  "message": "住在网页上的毛毛虫"
+ },
+ "extDesc": {
+  "message": "一只小小的毛毛虫，悠闲地住在浏览器的一角。不会收集或发送网页内容。"
+ },
+ "cmdFeed": {
+  "message": "给毛毛虫喂食"
+ },
+ "menuFeed": {
+  "message": "在这里放食物（毛毛虫）"
+ },
+ "subtitle": {
+  "message": "一只小小的毛毛虫，悠闲地住在浏览器的一角"
+ },
+ "planFree": {
+  "message": "免费版"
+ },
+ "planPaid": {
+  "message": "付费版"
+ },
+ "show": {
+  "message": "显示毛毛虫"
+ },
+ "species": {
+  "message": "生物"
+ },
+ "size": {
+  "message": "大小"
+ },
+ "sizeS": {
+  "message": "小"
+ },
+ "sizeM": {
+  "message": "中"
+ },
+ "sizeL": {
+  "message": "大"
+ },
+ "color": {
+  "message": "颜色"
+ },
+ "paidTag": {
+  "message": "付费"
+ },
+ "tryBtn": {
+  "message": "试一试"
+ },
+ "feedBtn": {
+  "message": "喂食"
+ },
+ "hint": {
+  "message": "也可以右键选择“在这里放食物”，或按 Alt+Shift+F 喂食。"
+ },
+ "permDenied": {
+  "message": "要在所有网站上显示，需要先授予权限。"
+ },
+ "licHeading": {
+  "message": "已购买的用户请看这里"
+ },
+ "licDesc": {
+  "message": "输入购买后通过邮件收到的许可证密钥，即可使用付费版功能。也可以在其他浏览器中输入（最多 5 台）。"
+ },
+ "licPaidNow": {
+  "message": "您已是付费版"
+ },
+ "buy": {
+  "message": "480 日元升级付费版（一次性买断）"
+ },
+ "act": {
+  "message": "验证密钥"
+ },
+ "checking": {
+  "message": "验证中…"
+ },
+ "licOk": {
+  "message": "验证成功，付费功能已可使用。"
+ },
+ "buyFail": {
+  "message": "无法打开购买页面，请稍后再试。"
+ },
+ "errFormat": {
+  "message": "密钥格式不正确。"
+ },
+ "errNetwork": {
+  "message": "无法连接网络。"
+ },
+ "errInvalid": {
+  "message": "此密钥无效。"
+ },
+ "errLimit": {
+  "message": "已达到可验证的设备数量上限。"
+ },
+ "errSignature": {
+  "message": "无法验证服务器响应。"
+ },
+ "errGeneric": {
+  "message": "验证失败。"
+ },
+ "support": {
+  "message": "支持与隐私"
+ },
+ "foodWarn": {
+  "message": "喂得太多啦！（最多同时 5 份）"
+ },
+ "sp_caterpillar": {
+  "message": "毛毛虫"
+ },
+ "pal_matcha": {
+  "message": "抹茶"
+ },
+ "pal_lemon": {
+  "message": "柠檬"
+ },
+ "pal_sakura": {
+  "message": "樱花"
+ },
+ "pal_sora": {
+  "message": "天空"
+ },
+ "pal_fuji": {
+  "message": "紫藤"
+ }
+}

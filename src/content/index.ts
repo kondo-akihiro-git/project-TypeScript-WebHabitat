@@ -1,3 +1,4 @@
+import { t } from '../shared/i18n';
 import { Creature, type Env, type Food } from '../creature/creature';
 import { layout, wantsBack, drawCreature, drawFood } from '../renderer/render';
 import { scan } from '../world/terrain';
@@ -193,7 +194,7 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
   let warnT = 0;
   function warnTooMuch() {
     if (performance.now() - warnT < 1500) return; warnT = performance.now();
-    const d = document.createElement('div'); d.textContent = 'えさのあげすぎです(同時に5個まで)';
+    const d = document.createElement('div'); d.textContent = t('foodWarn', 'Too much food! (up to 5 at a time)');
     d.style.cssText = 'position:absolute;left:50%;bottom:24px;transform:translateX(-50%);background:#33432b;color:#fff;font:600 13px/1.4 system-ui,sans-serif;padding:8px 14px;border-radius:999px;box-shadow:0 2px 10px #0003;pointer-events:none;opacity:0;transition:opacity .25s';
     front.root.append(d); requestAnimationFrame(() => { d.style.opacity = '1'; });
     setTimeout(() => { d.style.opacity = '0'; setTimeout(() => d.remove(), 300); }, 2400);
@@ -261,7 +262,7 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
   const onFocus = () => schedule(80);
   const onMsg = (m: any) => { if (m?.type === 'wh-feed') feed(m.atCursor ? lastCtx.x : undefined, m.atCursor ? lastCtx.y : undefined); };
 
-  function allowed() { return settings.enabled && !settings.disabledHosts.includes(location.hostname); }
+  function allowed() { return settings.enabled; }
   function start() {
     document.documentElement.append(front.host, back.host); resize(); rescan();
     mo.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'open'] });

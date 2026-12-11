@@ -1,0 +1,125 @@
+{
+ "extName": {
+  "message": "ページの上で暮らす芋虫"
+ },
+ "extDesc": {
+  "message": "ブラウザの片すみで、ちいさな芋虫がのんびり暮らします。ページの内容は集めず、送りません。"
+ },
+ "cmdFeed": {
+  "message": "芋虫にえさをあげる"
+ },
+ "menuFeed": {
+  "message": "ここにえさを置く（芋虫）"
+ },
+ "subtitle": {
+  "message": "ブラウザの片すみで、ちいさな芋虫がのんびり暮らします"
+ },
+ "planFree": {
+  "message": "無料版"
+ },
+ "planPaid": {
+  "message": "有料版"
+ },
+ "show": {
+  "message": "芋虫を表示"
+ },
+ "species": {
+  "message": "生き物"
+ },
+ "size": {
+  "message": "大きさ"
+ },
+ "sizeS": {
+  "message": "小"
+ },
+ "sizeM": {
+  "message": "中"
+ },
+ "sizeL": {
+  "message": "大"
+ },
+ "color": {
+  "message": "色"
+ },
+ "paidTag": {
+  "message": "有料"
+ },
+ "tryBtn": {
+  "message": "試してみる"
+ },
+ "feedBtn": {
+  "message": "えさをあげる"
+ },
+ "hint": {
+  "message": "右クリック「ここにえさを置く」、Alt+Shift+F でもえさをあげられます。"
+ },
+ "permDenied": {
+  "message": "すべてのサイトで表示するには、許可が必要です。"
+ },
+ "licHeading": {
+  "message": "購入済みの方はこちら"
+ },
+ "licDesc": {
+  "message": "購入後にメールで届くライセンスキーを入力すると、有料版の機能が使えます。別のブラウザにも入力できます（最大5台まで）。"
+ },
+ "licPaidNow": {
+  "message": "有料版です"
+ },
+ "buy": {
+  "message": "480円で有料版にする（買い切り）"
+ },
+ "act": {
+  "message": "キーを認証する"
+ },
+ "checking": {
+  "message": "確認中…"
+ },
+ "licOk": {
+  "message": "認証しました。有料機能が使えます。"
+ },
+ "buyFail": {
+  "message": "購入ページを開けませんでした。時間をおいてお試しください。"
+ },
+ "errFormat": {
+  "message": "キーの形式が正しくありません。"
+ },
+ "errNetwork": {
+  "message": "通信できませんでした。"
+ },
+ "errInvalid": {
+  "message": "このキーは無効です。"
+ },
+ "errLimit": {
+  "message": "認証できる端末数の上限です。"
+ },
+ "errSignature": {
+  "message": "応答を検証できませんでした。"
+ },
+ "errGeneric": {
+  "message": "認証に失敗しました。"
+ },
+ "support": {
+  "message": "サポート・プライバシー"
+ },
+ "foodWarn": {
+  "message": "えさのあげすぎです(同時に5個まで)"
+ },
+ "sp_caterpillar": {
+  "message": "芋虫"
+ },
+ "pal_matcha": {
+  "message": "まっちゃ"
+ },
+ "pal_lemon": {
+  "message": "レモン"
+ },
+ "pal_sakura": {
+  "message": "さくら"
+ },
+ "pal_sora": {
+  "message": "そら"
+ },
+ "pal_fuji": {
+  "message": "ふじ"
+ }
+}
