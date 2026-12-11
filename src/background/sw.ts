@@ -25,7 +25,7 @@ async function feed(tabId: number | undefined, atCursor: boolean) {
 }
 
 chrome.runtime.onInstalled.addListener(async d => {
-  if (d.reason === 'install') { await chrome.storage.local.set({ settings: DEFAULT_SETTINGS }); chrome.tabs.create({ url: chrome.runtime.getURL('dist/popup.html?welcome=1') }); }
+  if (d.reason === 'install') { await chrome.storage.local.set({ settings: DEFAULT_SETTINGS }); }
   chrome.contextMenus.create({ id: 'wh-feed', title: 'ここにえさを置く（いもむし）', contexts: ['page', 'image', 'link', 'selection'] });
   chrome.alarms.create('license', { periodInMinutes: 12 * 60 });
   sync();
