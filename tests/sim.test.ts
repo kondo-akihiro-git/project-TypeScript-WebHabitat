@@ -186,3 +186,22 @@ test('edge-only life: always moving, mostly sideways, never hidden, never off th
   assert.ok(maxJump < 12, 'jumped ' + maxJump);
   assert.ok(minAlpha > 0.99, 'faded');
 });
+
+test('click while it is walking along the edge: it stops and answers, with a different greeting each time, then walks on', () => {
+  const R = CATERPILLAR.radii[0];
+  const e = world(); e.plats.length = 0; e.byId.clear(); e.graph = new Map(); e.texts = []; e.edgeOnly = true;
+  e.frame = { id: -7, kind: 'frame', solid: false, backOK: false, el: null, x: R, y: R, w: 900 - 2 * R, h: 900 - 2 * R }; e.byId.set(-7, e.frame);
+  const c = new Creature(CATERPILLAR, 1, 1, seeded(3)); c.start('wait', 0.3);
+  for (let i = 0; i < 300; i++) c.update(1 / 30, e);
+  const kinds: string[] = []; let answered = 0, tries = 0;
+  for (let k = 0; k < 30; k++) {
+    for (let i = 0; i < 100; i++) c.update(1 / 30, e);
+    if (c.act === 'turn') continue;
+    tries++; c.greet(450, 450, true, seeded(50 + k));
+    if (c.act === 'greet') { answered++; kinds.push(c.data.kind); for (let i = 0; i < 20; i++) c.update(1 / 30, e); assert.equal(c.act, 'greet'); for (let i = 0; i < 100 && c.act === 'greet'; i++) c.update(1 / 30, e); assert.notEqual(c.act, 'greet', 'greeting never ends'); }
+  }
+  assert.ok(answered >= tries * 0.9, 'did not answer: ' + answered + '/' + tries);
+  assert.ok(new Set(kinds).size >= 4, 'greetings too uniform ' + [...new Set(kinds)]);
+  for (let i = 0; i < 90; i++) c.update(1 / 30, e);
+  assert.ok(['walk', 'turn', 'idle'].includes(c.act), 'does not walk on afterwards: ' + c.act);
+});

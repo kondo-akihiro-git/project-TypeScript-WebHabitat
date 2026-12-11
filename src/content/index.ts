@@ -216,7 +216,12 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
   const HIT_EVENTS = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'auxclick'] as const;
   const onClick = (e: MouseEvent) => {
     const x = e.clientX + scrollX, y = e.clientY + scrollY;
-    for (const c of creatures) { const near = Math.hypot(c.head.x - x, c.head.y - y) < 220 * c.scale; c.greet(x, y, near, rnd); }
+    for (const c of creatures) {
+      const hit = !!lastSegs.get(c)?.some(g => Math.hypot(g.x - x, g.y - y) <= g.r + 3);
+      const d = Math.hypot(c.head.x - x, c.head.y - y);
+      // clicking the creature always gets an answer; a click within a few hundred px usually does; far clicks get a glance
+      c.greet(x, y, hit || d < 420 * c.scale || rnd() < 0.35, rnd);
+    }
   };
   const onVis = () => { if (document.hidden) stopLoop(); else startLoop(); };
   const onResize = () => {
