@@ -210,14 +210,14 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
     for (const c of creatures) {
       if (c.alpha < 0.3) continue;
       const sg = lastSegs.get(c); if (!sg) continue;
-      if (sg.some(g => Math.hypot(g.x - x, g.y - y) <= g.r + 3)) { e.stopImmediatePropagation(); e.stopPropagation(); if (e.cancelable) e.preventDefault(); return; }
+      if (sg.some(g => Math.hypot(g.x - x, g.y - y) <= g.r + 10)) { e.stopImmediatePropagation(); e.stopPropagation(); if (e.cancelable) e.preventDefault(); return; }
     }
   };
   const HIT_EVENTS = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'auxclick'] as const;
   const onClick = (e: MouseEvent) => {
     const x = e.clientX + scrollX, y = e.clientY + scrollY;
     for (const c of creatures) {
-      const hit = !!lastSegs.get(c)?.some(g => Math.hypot(g.x - x, g.y - y) <= g.r + 3);
+      const hit = !!lastSegs.get(c)?.some(g => Math.hypot(g.x - x, g.y - y) <= g.r + 10);
       const d = Math.hypot(c.head.x - x, c.head.y - y);
       // clicking the creature always gets an answer; a click within a few hundred px usually does; far clicks get a glance
       c.greet(x, y, hit || d < 420 * c.scale || rnd() < 0.35, rnd);
