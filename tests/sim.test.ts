@@ -172,6 +172,7 @@ test('edge-only life: always moving, mostly sideways, never hidden, never off th
       if (d < 0.05) { still++; stillMax = Math.max(stillMax, still); } else still = 0;
       if (c.act === 'walk' && d > 0.25) { const nk = c.sample(c.spacing * 1.2); if (mx * (c.head.x - nk.x) + my * (c.head.y - nk.y) < 0) back++; }
     }
+    { const sg = layout(c); if (pb) for (let k = 0; k < sg.length; k++) maxJump = Math.max(maxJump, Math.hypot(sg[k].x - pb[k].x, sg[k].y - pb[k].y)); pb = sg.map(q => ({ x: q.x, y: q.y })); }
     ph = { x: c.head.x, y: c.head.y };
   }
   turns = c.stat.turns - turns0;
