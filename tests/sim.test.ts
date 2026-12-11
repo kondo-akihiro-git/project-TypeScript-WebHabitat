@@ -4,6 +4,7 @@ import { Creature, type Env } from '../src/creature/creature';
 import { buildGraph } from '../src/world/graph';
 import { perimPoint, perim, remapS, wrap } from '../src/world/geom';
 import { CATERPILLAR } from '../src/species/caterpillar';
+import { SNAIL } from '../src/species/snail';
 import { PAID_CAPS, FREE_CAPS, type Platform } from '../src/shared/types';
 
 const P = (id: number, x: number, y: number, w: number, h: number, kind: any = 'box', solid = true): Platform => ({ id, x, y, w, h, kind, solid, backOK: kind === 'text', el: null });
@@ -34,8 +35,8 @@ test('graph: stacked cards are bridged, the floating card is reachable by a drop
 });
 
 function seeded(a: number) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-for (const caps of [PAID_CAPS, FREE_CAPS]) test(`30 simulated minutes: always on real surfaces, never in avoid zones (${caps.paid ? 'paid' : 'free'})`, () => {
-  const e = world(caps); const c = new Creature(CATERPILLAR, 1, 1, seeded(7));   // fixed seed: the check must not depend on luck
+for (const sp of [CATERPILLAR, SNAIL]) for (const caps of [PAID_CAPS, FREE_CAPS]) test(`30 simulated minutes: always on real surfaces, never in avoid zones (${sp.id}, ${caps.paid ? 'paid' : 'free'})`, () => {
+  const e = world(caps); const c = new Creature(sp, 1, 1, seeded(7));   // fixed seed: the check must not depend on luck
   assert.ok(c.descend(e));
   const acts = new Set<string>(); let crossed = 0;
   for (let i = 0; i < 30 * 60 * 30; i++) {
