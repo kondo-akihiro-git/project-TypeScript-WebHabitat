@@ -1,9 +1,9 @@
 {
  "extName": {
-  "message": "Una oruga que vive en tu página"
+  "message": "Oruga"
  },
  "extDesc": {
-  "message": "Una pequeña oruga vive tranquila en un rincón de tu navegador. No recopila ni envía el contenido de las páginas."
+  "message": "Una pequeña oruga vive sobre tus páginas, tranquila en un rincón del navegador. No recopila ni envía su contenido."
  },
  "cmdFeed": {
   "message": "Dar de comer a la oruga"
@@ -12,7 +12,7 @@
   "message": "Poner comida aquí (oruga)"
  },
  "subtitle": {
-  "message": "Una pequeña oruga vive tranquila en un rincón de tu navegador"
+  "message": "Una oruga que vive en tu página"
  },
  "planFree": {
   "message": "Gratis"
