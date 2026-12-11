@@ -49,10 +49,10 @@ function draw(ctx: CanvasRenderingContext2D, segs: Seg[], st: DrawState, pal: Pa
   ctx.fillStyle = pal.dark; ctx.strokeStyle = pal.dark;
   const wow = st.wow ?? 0;
   if (wow > 0.05) {   // burst lines, like speed lines on a runner, but around the face
-    ctx.strokeStyle = pal.dark; ctx.lineWidth = 1.5 * scale; ctx.lineCap = 'round'; ctx.globalAlpha *= Math.min(1, wow * 1.6);
-    for (let k = 0; k < 4; k++) {
-      const a = -0.9 + k * 0.6, ca = Math.cos(a), sa = Math.sin(a);
-      const dx = h.tx * ca + h.nx * sa, dy = h.ty * ca + h.ny * sa, r0 = h.r * (1.35 + wow * 0.15), r1 = r0 + h.r * (0.5 + 0.2 * wow);
+    ctx.strokeStyle = pal.dark; ctx.lineWidth = 1.9 * scale; ctx.lineCap = 'round'; ctx.globalAlpha *= Math.min(1, wow * 1.6);
+    for (let k = 0; k < 3; k++) {
+      const a = 0.55 + k * 0.5, ca = Math.cos(a), sa = Math.sin(a);   // three lines fanned up and forward, none below
+      const dx = h.tx * ca + h.nx * sa, dy = h.ty * ca + h.ny * sa, r0 = h.r * (1.3 + wow * 0.2), r1 = r0 + h.r * (0.75 + 0.3 * wow);
       ctx.beginPath(); ctx.moveTo(h.x + dx * r0, h.y + dy * r0); ctx.lineTo(h.x + dx * r1, h.y + dy * r1); ctx.stroke();
     }
     ctx.globalAlpha /= Math.min(1, wow * 1.6);
@@ -65,14 +65,43 @@ function draw(ctx: CanvasRenderingContext2D, segs: Seg[], st: DrawState, pal: Pa
 }
 
 function drawFood(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, size: number, left: number) {
-  // a flat leaf; "left" (0..1) shrinks it as it is eaten (bites from the tip)
+  // five flat, shadeless foods (kind 0..4); "left" (0..1) shrinks it as it is eaten
   if (left <= 0.02) return;
-  const L = size * (0.35 + 0.65 * left), W = size * 0.42;
-  const air = (p as { rot?: number }).rot;
-  ctx.save(); ctx.translate(p.x, p.y - W * 0.5); ctx.rotate(air !== undefined && !(p as { landed?: unknown }).landed ? air : -0.35);
-  ctx.fillStyle = '#8fc46d'; ctx.strokeStyle = '#6a9e4c'; ctx.lineWidth = 1.1;
-  ctx.beginPath(); ctx.moveTo(-L / 2, 0); ctx.quadraticCurveTo(0, -W, L / 2, 0); ctx.quadraticCurveTo(0, W, -L / 2, 0); ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(-L / 2 - 2, 0); ctx.lineTo(L / 2 * 0.8, 0); ctx.stroke();
+  const f = p as { rot?: number; landed?: unknown; kind?: number };
+  const k = (f.kind ?? 0) % 5, z = size * (0.4 + 0.6 * left), lw = Math.max(1, size * 0.08);
+  ctx.save(); ctx.translate(p.x, p.y - z * 0.3);
+  ctx.rotate(f.rot !== undefined && !f.landed ? f.rot : (k === 0 || k === 1 ? -0.3 : 0));
+  ctx.lineWidth = lw; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const dot = (x: number, y: number, r: number, c: string) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.3); ctx.fill(); };
+  if (k === 0) {            // a leaf: pointed, with a midrib and side veins and a short stalk
+    const L = z * 1.05, W = z * 0.42;
+    ctx.fillStyle = '#8fc46d'; ctx.strokeStyle = '#5f9444';
+    ctx.beginPath(); ctx.moveTo(-L / 2, 0); ctx.bezierCurveTo(-L * 0.25, -W * 1.25, L * 0.2, -W * 1.1, L / 2, 0); ctx.bezierCurveTo(L * 0.2, W * 1.1, -L * 0.25, W * 1.25, -L / 2, 0); ctx.fill(); ctx.stroke();
+    ctx.lineWidth = lw * 0.8; ctx.beginPath(); ctx.moveTo(-L / 2 - z * 0.14, 0); ctx.lineTo(L * 0.42, 0);
+    for (const x of [-0.18, 0.05, 0.26]) { ctx.moveTo(L * x, 0); ctx.lineTo(L * (x + 0.14), -W * 0.62); ctx.moveTo(L * x, 0); ctx.lineTo(L * (x + 0.14), W * 0.62); }
+    ctx.stroke();
+  } else if (k === 1) {     // a round clover-like leaf: three lobes
+    ctx.fillStyle = '#a3d27e'; ctx.strokeStyle = '#6a9e4c';
+    for (let n = 0; n < 3; n++) { const a = -1.57 + n * 2.09; ctx.beginPath(); ctx.arc(Math.cos(a) * z * 0.27, Math.sin(a) * z * 0.27, z * 0.27, 0, 6.3); ctx.fill(); ctx.stroke(); }
+    ctx.fillStyle = '#a3d27e'; ctx.beginPath(); ctx.arc(0, 0, z * 0.2, 0, 6.3); ctx.fill();
+    ctx.strokeStyle = '#6a9e4c'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, z * 0.5); ctx.stroke();
+  } else if (k === 2) {     // a strawberry: red heart-ish body, green cap, tiny seeds
+    const w = z * 0.42;
+    ctx.fillStyle = '#e8625a'; ctx.strokeStyle = '#c24a44';
+    ctx.beginPath(); ctx.moveTo(0, z * 0.5); ctx.bezierCurveTo(-w * 1.5, z * 0.15, -w * 1.2, -z * 0.4, 0, -z * 0.25); ctx.bezierCurveTo(w * 1.2, -z * 0.4, w * 1.5, z * 0.15, 0, z * 0.5); ctx.fill(); ctx.stroke();
+    for (const [x, y] of [[-0.18, 0], [0.18, 0], [0, 0.14], [-0.1, 0.3], [0.1, 0.3]]) dot(x * z, y * z - z * 0.05, lw * 0.6, '#ffe3a1');
+    ctx.fillStyle = '#6fae4b'; ctx.beginPath(); ctx.moveTo(0, -z * 0.22); ctx.lineTo(-w * 0.9, -z * 0.38); ctx.lineTo(-w * 0.25, -z * 0.28); ctx.lineTo(0, -z * 0.5); ctx.lineTo(w * 0.25, -z * 0.28); ctx.lineTo(w * 0.9, -z * 0.38); ctx.closePath(); ctx.fill();
+  } else if (k === 3) {     // a flower: five round petals around a yellow heart
+    ctx.fillStyle = '#f7a8c4'; ctx.strokeStyle = '#df7fa3';
+    for (let n = 0; n < 5; n++) { const a = -1.57 + n * 1.2566; ctx.beginPath(); ctx.arc(Math.cos(a) * z * 0.27, Math.sin(a) * z * 0.27, z * 0.2, 0, 6.3); ctx.fill(); ctx.stroke(); }
+    dot(0, 0, z * 0.14, '#ffd45e');
+  } else {                  // an apple wedge: red skin, pale flesh, one seed
+    ctx.fillStyle = '#f6e7b4'; ctx.strokeStyle = '#d9574f';
+    ctx.beginPath(); ctx.moveTo(-z * 0.5, -z * 0.12); ctx.quadraticCurveTo(0, z * 0.78, z * 0.5, -z * 0.12); ctx.closePath(); ctx.fill();
+    ctx.lineWidth = lw * 1.6; ctx.beginPath(); ctx.moveTo(-z * 0.5, -z * 0.12); ctx.quadraticCurveTo(0, z * 0.78, z * 0.5, -z * 0.12); ctx.stroke();
+    ctx.lineWidth = lw; ctx.strokeStyle = '#e9d68e'; ctx.beginPath(); ctx.moveTo(-z * 0.5, -z * 0.12); ctx.lineTo(z * 0.5, -z * 0.12); ctx.stroke();
+    ctx.save(); ctx.translate(0, z * 0.12); ctx.rotate(0.3); ctx.fillStyle = '#8a5a3c'; ctx.beginPath(); ctx.ellipse(0, 0, z * 0.06, z * 0.1, 0, 0, 6.3); ctx.fill(); ctx.restore();
+  }
   ctx.restore();
 }
 

@@ -5,7 +5,7 @@ import { route, closest, type Graph, type Edge } from '../world/graph';
 import { sOf, contains } from '../world/geom';
 
 export interface PathPt extends Pt { l: number; pid: number; s: number }
-export interface Food { x: number; y: number; vy: number; landed: { p: Platform; s: number } | null; left: number; born: number; id: number; ph?: number; rot?: number }
+export interface Food { x: number; y: number; vy: number; landed: { p: Platform; s: number } | null; left: number; born: number; id: number; ph?: number; rot?: number; kind?: number }
 export interface Env {
   plats: Platform[]; byId: Map<number, Platform>; graph: Graph; avoid: Rect[];
   docW: number; docH: number; view: Rect;
@@ -553,8 +553,9 @@ export class Creature {
         // now and then: a delighted "mmm!" with little burst lines by the face
         if (this.wowAt === -2) this.wowAt = rnd() < 0.6 ? rr(rnd, 0.5, 2.4) : -1;
         this.wow = this.wowAt >= 0 && this.actT >= this.wowAt && this.actT < this.wowAt + 1.1 ? Math.sin(Math.PI * (this.actT - this.wowAt) / 1.1) : 0;
-        const f = env.food; if (f && f.landed) f.left = Math.max(0, f.left - dt / this.actDur);
-        if (this.actT >= this.actDur || !f) { this.eating = 0; this.wow = 0; this.wowAt = -2; this.start('curl', rr(rnd, 6, 12)); }
+        const f = env.food; if (f && f.landed && this.nearFood(env)) f.left = Math.max(0, f.left - dt / this.actDur);
+        // the food moved away (window resized, page changed): stop chewing at thin air
+        if (this.actT >= this.actDur || !f || !f.landed || !this.nearFood(env)) { this.eating = 0; this.wow = 0; this.wowAt = -2; this.start('curl', rr(rnd, 6, 12)); }
         break;
       }
       case 'fade': { this.speed = 0; this.alpha = Math.max(0, 1 - this.actT / this.actDur); if (this.actT >= this.actDur) { this.alpha = 0; this.start('wait', rr(rnd, 1, 3)); } break; }
