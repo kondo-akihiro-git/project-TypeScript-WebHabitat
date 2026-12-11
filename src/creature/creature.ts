@@ -12,6 +12,7 @@ export interface Env {
   mouse: { x: number; y: number; speed: number } | null;
   caps: Caps; weights: Record<string, number>; claimed: Set<number>; rnd: () => number;
   textLayer: TextLayer; food: Food | null; resizing: boolean;
+  edgeOnly?: boolean;          // live only on the window's own edges (no page surfaces, no hiding, never stands still)
   texts: Platform[];           // blocks of text: never walked on, only avoided (the body must not lie over them)
   frame: Platform | null;      // the window edges, inset by the body radius (walkable from the inside)
 }
@@ -224,6 +225,7 @@ export class Creature {
     const c = env.caps, w = env.weights, rnd = env.rnd;
     this.afterWalk = null;
     if (this.mode !== 'surface' || !this.surf) return;
+    if (env.edgeOnly && env.frame && this.surf.p.kind === 'frame') { this.chooseEdge(env); return; }
     const p = this.surf.p;
     const edges = this.edgesFrom(p, env);
     // crawling is what a caterpillar mostly does; resting is the exception, and never for long on top of text
@@ -290,6 +292,43 @@ export class Creature {
       default: this.startLocalWalk(env);
     }
   }
+  /** Edge-only life: keep walking along the window's edges, mostly sideways along the bottom and top; turn round (not back up); the side walls only now and then. */
+  private chooseEdge(env: Env) {
+    const fr = env.frame!, sf = this.surf!, rnd = env.rnd, W = fr.w, H = fr.h, P = perim(fr);
+    const starts = [0, W, W + H, 2 * W + H, P];
+    const s = wrap(sf.s, P); let seg = 0; while (seg < 3 && s >= starts[seg + 1]) seg++;
+    const m = Math.min(this.R * 2.5, (starts[seg + 1] - starts[seg]) / 4);
+    const lo = starts[seg] + m, hi = starts[seg + 1] - m, horizontal = seg === 0 || seg === 2;
+    const pSwitch = horizontal ? 0.08 : 0.6;
+    for (let k = 0; k < 8; k++) {
+      let target: number, force: 1 | -1 | undefined;
+      if (rnd() < pSwitch) {
+        const r = rnd(), tgt = r < 0.55 ? 2 : r < 0.88 ? 0 : r < 0.94 ? 1 : 3;
+        if (tgt === seg) continue;
+        const a = starts[tgt] + m, b = starts[tgt + 1] - m; target = a + rnd() * Math.max(0, b - a);
+      } else {
+        const dist = rr(rnd, 1.5, 6) * this.bodyLen * (horizontal ? 1.8 : 0.7);
+        const way: 1 | -1 = rnd() < 0.5 ? 1 : -1;
+        target = clamp(s + way * dist, lo, hi); if (Math.abs(target - s) < this.bodyLen * 0.4) target = clamp(s - way * dist, lo, hi);
+        force = target > s ? 1 : -1;
+      }
+      if (this.goTo(target, env, null, force)) return;
+    }
+    this.start('idle', 0.4);
+  }
+  /** Appear on a window edge, fully in view (fading in), instead of peeking in or hanging from a thread. */
+  private placeOnEdge(env: Env): boolean {
+    const fr = env.frame; if (!fr) return false;
+    const W = fr.w, H = fr.h;
+    for (let k = 0; k < 14; k++) {
+      const s = k < 10 ? W + H + rr(env.rnd, 0.1, 0.9) * W : rr(env.rnd, 0.1, 0.9) * W;
+      let ok = true; for (let d = -this.bodyLen - 10; d <= this.bodyLen + 10 && ok; d += 8) ok = this.allowed(fr, s + d, env);
+      if (!ok) continue;
+      this.placeOn(fr, s, env.rnd() < 0.5 ? 1 : -1); this.alpha = 0.02; this.u = 0; this.occluder = null; this.stat.respawns++;
+      this.start('idle', 0.2); return true;
+    }
+    return false;
+  }
   private startLocalWalk(env: Env) {
     const p = this.surf!.p, rnd = env.rnd;
     // mostly stroll along the top edge (sitting on things), sometimes around the sides/underside
@@ -323,7 +362,7 @@ export class Creature {
       if (!clear(d, len)) continue;
       this.goalS = target; this.pendingEdge = edge;
       const hurry = env.food?.landed ? 1.5 : 1;
-      if (d !== this.dir && len > 3) { this.stat.turns++; this.start('turn', 1.6, { then: 'walk' }); this.data.flipped = false; }
+      if (d !== this.dir && len > 3) { this.stat.turns++; this.start('turn', env.edgeOnly ? 1.1 : 1.6, { then: 'walk' }); this.data.flipped = false; }
       else { this.newGait(env.rnd); this.start('walk', 120, { top: rr(env.rnd, this.sp.speed[0], this.sp.speed[1]) * this.scale * hurry * this.gaitF }); }
       return true;
     }
@@ -429,9 +468,10 @@ export class Creature {
     dt = Math.min(dt, 0.07);
     this.t += dt; this.actT += dt;
     { const dk = Math.exp(-dt * 7); this.sm.x *= dk; this.sm.y *= dk; }
+    if (this.mode === 'surface' && this.alpha > 0 && this.alpha < 1 && this.act !== 'fade') this.alpha = Math.min(1, this.alpha + dt * 1.2);
     if (this.surf) { this.visited.add(this.surf.p.id); if (this.visited.size > 400) this.visited.clear(); }
     if (this.silk && this.mode !== 'drop') { this.silk.a -= dt * 0.8; if (this.silk.a <= 0) this.silk = null; }
-    if (env.resizing) { this.speed *= 0.5; this.updateParams(dt, env); return; }
+    if (env.resizing && !env.edgeOnly) { this.speed *= 0.5; this.updateParams(dt, env); return; }
     this.reactToMouse(env);
     this.seekFood(env);
     const rnd = env.rnd;
@@ -455,11 +495,12 @@ export class Creature {
         sf.s = wrap(sf.s + this.dir * ds, P);
         const q = perimPoint(sf.p, sf.s, this.R); this.head = { x: q.x, y: q.y, nx: q.nx, ny: q.ny };
         if (rem - ds <= 0.5) {
-          this.goalS = null; this.speed = 0;
+          this.goalS = null; if (!env.edgeOnly) this.speed = 0;
           const e = this.pendingEdge; this.pendingEdge = null;
           if (e) this.takeEdge(e, env);
           else if (this.afterWalk === 'lower') { this.afterWalk = null; if (this.landingBelow(this.head.x, this.head.y, env)) { this.goalS = null; this.letGo(); } else this.start('idle', 1.5); }
           else if (env.food?.landed && env.food.landed.p.id === sf.p.id && this.nearFood(env)) this.start('eat', 4.5);
+          else if (env.edgeOnly) this.choose(env);
           else this.start('idle', this.dur('short', rnd));
         }
         break;
@@ -501,7 +542,8 @@ export class Creature {
         break;
       }
       case 'fade': { this.speed = 0; this.alpha = Math.max(0, 1 - this.actT / this.actDur); if (this.actT >= this.actDur) { this.alpha = 0; this.start('wait', rr(rnd, 1, 3)); } break; }
-      case 'wait': if (this.actT >= this.actDur && !((env.frame && !this.preferDescend && rnd() < 0.4 && this.enterFromEdge(env)) || this.descend(env) || this.enterFromEdge(env) || this.enterFromEdge(env, true))) { this.actT = 0; this.actDur = 1.5; } break;   // a page that is text from edge to edge: just peek in at the window edge
+      case 'wait': if (env.edgeOnly && env.frame) { if (this.actT >= this.actDur && !this.placeOnEdge(env)) { this.actT = 0; this.actDur = 0.8; } break; }
+        if (this.actT >= this.actDur && !((env.frame && !this.preferDescend && rnd() < 0.4 && this.enterFromEdge(env)) || this.descend(env) || this.enterFromEdge(env) || this.enterFromEdge(env, true))) { this.actT = 0; this.actDur = 1.5; } break;   // a page that is text from edge to edge: just peek in at the window edge
       case 'greet': {
         this.speed *= 0.85;
         const f = this.actT / this.actDur, k = this.data.kind as string;
@@ -518,7 +560,7 @@ export class Creature {
       case 'look': case 'inspect': case 'stretch': default: {
         this.speed *= 0.85;
         if (this.act === 'stretch') { const f = this.actT / this.actDur; this.stretchT = f < 0.55 ? 0.18 : 0; this.headLiftT = f < 0.55 ? 0.4 : 0; }
-        if (this.actT >= this.actDur) this.choose(env);
+        if (this.actT >= this.actDur || (env.edgeOnly && this.actT > 0.25 && ['idle', 'look', 'inspect', 'curl', 'sleep', 'stretch'].includes(this.act))) this.choose(env);
       }
     }
     // gait: the phase runs only while actually moving
