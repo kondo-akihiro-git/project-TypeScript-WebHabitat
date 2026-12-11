@@ -560,6 +560,7 @@ export class Creature {
         this.speed *= 0.85;
         const f = this.actT / this.actDur, k = this.data.kind as string;
         this.curlT = 0; this.stretchT = 0; this.headLiftT = 0.2;
+        if (k !== 'bounce') this.hop *= 0.6;   // a restarted greeting never leaves the hop behind
         if (k === 'nod') this.headLiftT = Math.sin(this.actT * 7) > 0 ? 1.3 : 0.1;
         else if (k === 'wave') { this.headLiftT = 1.5; this.lookT = { x: 1.3 * Math.sin(this.actT * 8), y: -0.3 }; this.lookIn = 1; }
         else if (k === 'stretch') { this.stretchT = f < 0.6 ? 0.35 : 0; this.headLiftT = 1.1; }
@@ -584,7 +585,7 @@ export class Creature {
     }
     // gait: the phase runs only while actually moving
     const moving = (this.act === 'walk' || this.act === 'cross') ? Math.min(1, this.speed / (6 * this.scale)) : this.forceMove;
-    this.forceMove = 0; if (this.act !== 'greet') this.hop = 0;
+    this.forceMove = 0; if (this.act !== 'greet') this.hop *= 0.6;
     this.walkAmt += (moving - this.walkAmt) * Math.min(1, dt * 4);
     if (this.walkAmt > 0.02) this.phase += g.freq * this.gaitF * 6.283 * dt * (0.6 + 0.4 * this.walkAmt);
     if (this.act !== 'hide' && this.act !== 'hidden' && this.act !== 'peek' && this.act !== 'emerge') { this.u += (0 - this.u) * Math.min(1, dt * 4); if (this.u < 0.01) this.occluder = null; }
