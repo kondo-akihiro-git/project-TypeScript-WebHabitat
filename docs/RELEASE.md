@@ -21,3 +21,8 @@
 
 ## 価格
 480円買い切り。Stripe 日本の手数料は約3.6%(要・最新料金確認)で、手取りは約460円。
+
+## 自動リリースの Secrets(2026-12-11 登録済み)
+- `CWS_CLIENT_ID` / `CWS_CLIENT_SECRET` / `CWS_REFRESH_TOKEN`: Chrome ウェブストア API(Google Cloud プロジェクト web-habitat-release、OAuth は本番公開済み)
+- `CLOUDFLARE_API_TOKEN`: Workers Scripts 編集のみ(名前 web-habitat-github-deploy)
+- 注意: ストアが審査中の間にバージョンを上げると、アップロードが拒否される。審査結果が出てから上げる。
