@@ -1,9 +1,9 @@
 {
  "extName": {
-  "message": "A Caterpillar Living on Your Page"
+  "message": "Little Caterpillar"
  },
  "extDesc": {
-  "message": "A tiny caterpillar lives quietly in a corner of your browser. It never collects or sends page content."
+  "message": "A tiny caterpillar that lives on your pages, quietly in a corner of your browser. It never collects or sends page content."
  },
  "cmdFeed": {
   "message": "Feed the caterpillar"
@@ -12,7 +12,7 @@
   "message": "Put food here (caterpillar)"
  },
  "subtitle": {
-  "message": "A tiny caterpillar lives quietly in a corner of your browser"
+  "message": "A caterpillar living on your page"
  },
  "planFree": {
   "message": "Free"
