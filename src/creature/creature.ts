@@ -666,10 +666,10 @@ export class Creature {
   /** A click: look toward it; close by, say hello (a different greeting each time). */
   greet(px: number, py: number, near: boolean, rnd: () => number) {
     if (this.mode !== 'surface' || !this.surf || this.alpha < 0.5) return;
-    if (['drop', 'cross', 'hide', 'hidden', 'peek', 'emerge', 'eat', 'startled', 'wait', 'fade', 'turn', 'greet'].includes(this.act)) return;
+    if (['drop', 'cross', 'hide', 'hidden', 'peek', 'emerge', 'eat', 'startled', 'wait', 'fade', 'turn'].includes(this.act) || (this.act === 'greet' && this.actT < 1.2)) return;
     const h = this.head;
     this.lookT = { x: clamp((px - h.x) / 160, -1, 1), y: clamp((py - h.y) / 160, -1, 1) }; this.lookIn = 2.5;
-    if (!near || this.act === 'walk') return;     // far away or busy walking: just a glance
+    if (!near) return;     // far away: just a glance
     const kinds = ['nod', 'wave', 'stretch', 'bounce', 'curl', 'wiggle'];
     const prevKind = this.data?.kind; let k = kinds[Math.floor(rnd() * kinds.length)]; if (k === prevKind) k = kinds[(kinds.indexOf(k) + 1) % kinds.length];
     this.goalS = null; this.pendingEdge = null; this.plan = null;
