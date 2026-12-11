@@ -12,6 +12,7 @@ export interface Env {
   mouse: { x: number; y: number; speed: number } | null;
   caps: Caps; weights: Record<string, number>; claimed: Set<number>; rnd: () => number;
   textLayer: TextLayer; food: Food | null; resizing: boolean;
+  texts: Platform[];           // blocks of text: never walked on, only avoided (the body must not lie over them)
   frame: Platform | null;      // the window edges, inset by the body radius (walkable from the inside)
 }
 
@@ -21,7 +22,7 @@ const ease = (t: number) => t * t * (3 - 2 * t);
 const rr = (rnd: () => number, a: number, b: number) => a + (b - a) * rnd();
 
 export type Act = 'idle' | 'look' | 'inspect' | 'stretch' | 'curl' | 'sleep' | 'walk' | 'turn' | 'cross' | 'drop'
-  | 'hide' | 'hidden' | 'peek' | 'emerge' | 'startled' | 'eat' | 'wait' | 'fade';
+  | 'hide' | 'hidden' | 'peek' | 'emerge' | 'startled' | 'eat' | 'wait' | 'fade' | 'greet';
 
 export class Creature {
   readonly sp: SpeciesDef; scale: number; N: number; R: number; spacing: number; bodyLen: number;
@@ -45,6 +46,7 @@ export class Creature {
   ant = [{ a: 0, v: 0 }, { a: 0, v: 0 }];
   // test/diagnostic counters
   stat = { jumps: 0, respawns: 0, blockedTurns: 0, nan: 0, why: '', turns: 0 };
+  visited = new Set<number>(); afterWalk: 'lower' | null = null; gaitF = 1; gaitA = 1; sm = { x: 0, y: 0 };
   textCover = 0; coverLong = 0; edgeGrace = 0; frameT = 0; preferDescend = false;   // seconds left in which a text-only page lets it stay at the window edge a while   // seconds the body has been lying over text while not walking
 
   constructor(sp: SpeciesDef, scale: number, id: number, rnd: () => number) {
@@ -105,7 +107,7 @@ export class Creature {
   /** Would landing on the top of p at x leave the body lying over text? */
   private underText(p: Platform, x: number, env: Env) {
     const y = p.y - this.R;
-    return env.plats.some(t => t.kind === 'text' && t !== p && x > t.x && x < t.x + t.w && y > t.y && y < t.y + t.h);
+    return env.texts.some(t => x > t.x && x < t.x + t.w && y > t.y && y < t.y + t.h);
   }
   /** Is there somewhere fit to land straight below (x, y), within the window? */
   /** Is the head within (or just next to) the window? Off-screen it must not start a long fall from where it is. */
@@ -121,10 +123,8 @@ export class Creature {
     let cands = env.plats.filter(ok);
     if (x !== undefined) cands = cands.filter(p => x >= p.x + 4 && x <= p.x + p.w - 4);
     if (!cands.length) return false;
-    // prefer surfaces that connect to others, so it can wander from there
-    const linked = cands.filter(p => env.graph.get(p.id)?.length);
-    if (linked.length) cands = linked;
-    const score = (p: Platform) => env.rnd() / (1 + Math.abs(p.y - (v.y + v.h * 0.45)) / v.h);
+    // every line is somewhere it may live: favour the ones it has not been on yet, so none stays out of reach
+    const score = (p: Platform) => env.rnd() / (1 + Math.abs(p.y - (v.y + v.h * 0.45)) / v.h) * (this.visited.has(p.id) ? 0.3 : 1.8) * (env.graph.get(p.id)?.length ? 1 : 1.4);
     cands.sort((a, b) => score(b) - score(a));
     const p = cands[0];
     let lx = x ?? clamp(p.x + p.w * rr(env.rnd, 0.2, 0.8), Math.max(v.x, p.x) + 10, Math.min(v.x + v.w, p.x + p.w) - 10);
@@ -154,7 +154,7 @@ export class Creature {
       const side = env.rnd();
       const s = side < 0.5 ? fr.w + fr.h + rr(env.rnd, 0.1, 0.9) * fr.w : side < 0.75 ? fr.w + rr(env.rnd, 0.3, 0.9) * fr.h : 2 * fr.w + fr.h + rr(env.rnd, 0.1, 0.7) * fr.h;
       let ok = true; for (let d = 0; d <= this.bodyLen + 10 && ok; d += 6) ok = this.allowed(fr, s - d, env) && this.allowed(fr, s + d, env);
-      for (let d = -this.bodyLen; d <= this.bodyLen && ok && !anywhere; d += 8) { const q = perimPoint(fr, s + d, this.R); const cx = q.x + q.nx * this.R, cy = q.y + q.ny * this.R; if (env.plats.some(t => t.kind === 'text' && cx > t.x && cx < t.x + t.w && cy > t.y && cy < t.y + t.h)) ok = false; }
+      for (let d = -this.bodyLen; d <= this.bodyLen && ok && !anywhere; d += 8) { const q = perimPoint(fr, s + d, this.R); const cx = q.x + q.nx * this.R, cy = q.y + q.ny * this.R; if (env.texts.some(t => cx > t.x && cx < t.x + t.w && cy > t.y && cy < t.y + t.h)) ok = false; }
       if (!ok) continue;
       this.placeOn(fr, wrap(s, Pm), env.rnd() < 0.5 ? 1 : -1);
       this.alpha = 1; this.occluder = fr; this.u = 1; this.uMode = 'out'; this.stat.respawns++;
@@ -175,8 +175,8 @@ export class Creature {
       const moved = Math.abs(old.x - np.x) > 0.5 || Math.abs(old.y - np.y) > 0.5;
       const resized = Math.abs(old.w - np.w) > 0.5 || Math.abs(old.h - np.h) > 0.5;
       this.lastRebind = `${this.act} ${resized ? 'R' : moved ? 'M' : '-'}`;
-      if (resized) { this.surf = { p: np, s: remapS(old, np, this.surf.s) }; this.retrail(); }
-      else if (moved) { const dx = np.x - old.x, dy = np.y - old.y; for (const q of this.path) { q.x += dx; q.y += dy; } this.surf.p = np; const q = perimPoint(np, this.surf.s, this.R); this.head = { x: q.x, y: q.y, nx: q.nx, ny: q.ny }; }
+      if (resized) { const ox = this.head.x, oy = this.head.y; this.surf = { p: np, s: remapS(old, np, this.surf.s) }; this.retrail(); this.glide(ox - this.head.x, oy - this.head.y); }
+      else if (moved) { const dx = np.x - old.x, dy = np.y - old.y; for (const q of this.path) { q.x += dx; q.y += dy; } this.surf.p = np; const q = perimPoint(np, this.surf.s, this.R); this.head = { x: q.x, y: q.y, nx: q.nx, ny: q.ny }; this.glide(-dx, -dy); }
       else this.surf.p = np;
     } else if (this.mode === 'bridge' && this.bridge) {
       const np = byId.get(this.bridge.to.id); if (!np) { this.lostFooting(env); return; }
@@ -188,6 +188,8 @@ export class Creature {
     if (this.occluder === null && this.u > 0) { this.u = 0; }
     this.plan = null; this.pendingEdge = null; this.goalS = null;
   }
+  /** Layout shifted under it: draw it where it was and let it slide to the new place, instead of jumping. */
+  private glide(dx: number, dy: number) { if (Math.hypot(dx, dy) < 600) { this.sm.x += dx; this.sm.y += dy; } }
   /** The surface it stood on is gone. In view it lets go; out of view it must not fall from where it is (a long fall far above the window), but re-enter from the top of the window. */
   private lostFooting(env: Env) { if (this.inView(env) || !this.descend(env)) this.letGo(); }
   private letGo() {
@@ -215,12 +217,12 @@ export class Creature {
   private canHideOn(p: Platform, env: Env) {
     if (!env.caps.hide || perim(p) < this.bodyLen * 2) return false;
     if (p.kind === 'frame') return true;                          // slip out of the window edge
-    if (p.kind === 'text') return env.textLayer === 'behind' && p.backOK;   // in front of text, hiding would cover it
     return p.solid;
   }
 
   private choose(env: Env) {
     const c = env.caps, w = env.weights, rnd = env.rnd;
+    this.afterWalk = null;
     if (this.mode !== 'surface' || !this.surf) return;
     const p = this.surf.p;
     const edges = this.edgesFrom(p, env);
@@ -233,17 +235,12 @@ export class Creature {
       ['travel', edges.length ? (onFrame ? 8 : overText ? 9 : 5) : 0],
     ];
     if (c.extraAnims) cand.push(['inspect', 0.8 * (w.inspect || 1) * rest], ['stretch', 0.4 * rest]);
-    if (this.canHideOn(p, env)) cand.push(['hide', (onFrame ? 1.4 : 0.8) * (w.hide || 1) * rest]);
-    if (onFrame) cand.push(['leave', edges.length ? 1.2 : 2.5]);
+    if (this.canHideOn(p, env)) cand.push(['hide', (onFrame ? 0.12 : 0.1) * (w.hide || 1) * rest]);
     // along the top of the window with page content below: let itself down on a thread, back into the page
     const atTop = onFrame && this.head.y < env.view.y + this.R * 3;
     if (atTop && this.landingBelow(this.head.x, this.head.y, env)) cand.push(['lower', edges.length ? 3 : 9]);
-    // the window edge is a place to pass by and hide at, not to live on: after a while, go back into the page
-    if (onFrame && this.frameT > 12 && this.edgeGrace <= 0) {
-      if (atTop && this.landingBelow(this.head.x, this.head.y, env)) { this.frameT = 0; this.letGo(); return; }
-      if (env.plats.some(q => q.kind !== 'frame' && q.y > env.view.y + 30 && q.y < env.view.y + env.view.h - 20)) { this.frameT = 0; this.preferDescend = true; this.start('hide', 2.5, { leave: true }); return; }
-    }
-    if (!onFrame && env.frame) cand.push(['toEdge', overText ? 2 : 0.45]);
+    // the window edge is a wall it may live on for good (a page without lines still has walls)
+    if (!onFrame && env.frame) cand.push(['toEdge', overText ? 2 : 0.3]);
     let tot = 0; const ws = cand.map(([a, wt]) => { const x = a === this.act ? wt * 0.2 : wt; tot += x; return x; });
     let r = rnd() * tot, pick = 'idle';
     for (let i = 0; i < cand.length; i++) { r -= ws[i]; if (r <= 0) { pick = cand[i][0]; break; } }
@@ -255,8 +252,17 @@ export class Creature {
       case 'curl': this.start('curl', this.dur('normal', rnd)); break;
       case 'sleep': this.start('sleep', this.dur('sleep', rnd)); break;
       case 'hide': this.start('hide', 3.8); break;
-      case 'leave': this.start('hide', 3.8, { leave: true }); break;
-      case 'lower': this.goalS = null; this.pendingEdge = null; this.plan = null; this.letGo(); break;
+      case 'lower': {
+        // let itself down on a thread above a line it has not been on yet (walking along the top first if need be)
+        const fr = env.frame;
+        const unv = env.plats.filter(q => q.kind !== 'frame' && !this.visited.has(q.id) && q.y > env.view.y + 30 && q.y < env.view.y + env.view.h - 20 && q.w >= this.bodyLen * 0.7);
+        if (fr && unv.length) {
+          const q = unv[Math.floor(rnd() * unv.length)];
+          const x = clamp(q.x + q.w * rr(rnd, 0.25, 0.75), fr.x + 4, fr.x + fr.w - 4);
+          if (Math.abs(x - this.head.x) > 14 && this.goTo(x - fr.x, env)) { this.afterWalk = 'lower'; break; }
+        }
+        this.goalS = null; this.pendingEdge = null; this.plan = null; this.letGo(); break;
+      }
       case 'toEdge': {
         // a longer trip: make its way to somewhere it can let itself down to the bottom of the window
         const fr = env.frame!;
@@ -299,15 +305,15 @@ export class Creature {
     const P = perim(sf.p); target = wrap(target, P);
     const fwd = wrap(target - sf.s, P), back = P - fwd;
     // a way is clear if nothing blocks it and it never runs over text for longer than about a body length
-    const texts = env.plats.filter(t => t.kind === 'text');
+    const texts = env.texts;
     const clear = (d: 1 | -1, len: number) => {
-      let run = 0;
+      let run = 0; const wall = sf.p.kind === 'frame';
       for (let k = 6; k < len; k += 6) {
         if (!this.allowed(sf.p, sf.s + d * k, env)) return false;
-        run = this.overTextAt(sf.p, sf.s + d * k, texts) ? run + 6 : 0;
-        if (run > this.bodyLen * 1.3) return false;
+        run = !wall && this.overTextAt(sf.p, sf.s + d * k, texts) ? run + 6 : 0;
+        if (run > this.bodyLen * 0.5) return false;
       }
-      return edge || !this.overTextAt(sf.p, sf.s + d * len, texts);   // do not stop on top of text
+      return edge || wall || !this.overTextAt(sf.p, sf.s + d * len, texts);   // do not stop on top of text
     };
     // keep the current heading unless the other way is much shorter (less back-and-forth on the spot)
     const keep = this.dir === 1 ? fwd : back, other = this.dir === 1 ? back : fwd;
@@ -318,11 +324,14 @@ export class Creature {
       this.goalS = target; this.pendingEdge = edge;
       const hurry = env.food?.landed ? 1.5 : 1;
       if (d !== this.dir && len > 3) { this.stat.turns++; this.start('turn', 1.6, { then: 'walk' }); this.data.flipped = false; }
-      else this.start('walk', 120, { top: rr(env.rnd, this.sp.speed[0], this.sp.speed[1]) * this.scale * hurry });
+      else { this.newGait(env.rnd); this.start('walk', 120, { top: rr(env.rnd, this.sp.speed[0], this.sp.speed[1]) * this.scale * hurry * this.gaitF }); }
       return true;
     }
     return false;
   }
+
+  /** Each walk has its own pace and wriggle: some are brisk and shallow, some slow and deep. */
+  private newGait(rnd: () => number) { this.gaitF = rr(rnd, 0.65, 1.4); this.gaitA = rr(rnd, 0.6, 1.5); }
 
   allowed(p: Platform, s: number, env: Env) {
     const q = perimPoint(p, s, this.R);
@@ -354,17 +363,17 @@ export class Creature {
 
   overTextAt(p: Platform, s: number, texts: Platform[]) {
     const q = perimPoint(p, s, this.R); const cx = q.x + q.nx * this.R, cy = q.y + q.ny * this.R;
-    for (const t of texts) if (t !== p && cx > t.x + 1 && cx < t.x + t.w - 1 && cy > t.y + 1 && cy < t.y + t.h - 1) return true;
+    for (const t of texts) if (cx > t.x + 1 && cx < t.x + t.w - 1 && cy > t.y + 1 && cy < t.y + t.h - 1) return true;
     return false;
   }
 
   /** Is the body lying over some text block right now? (it may cross text, but should not stay on it) */
   coversText(env: Env): boolean {
     if (this.alpha < 0.5) return false;
-    if (this.surf?.p.kind === 'frame' && this.u > 0.5) return false;   // mostly slipped out past the window edge
+    if (this.surf?.p.kind === 'frame') return false;   // the window's own walls: text running up to them does not matter
     for (let d = 0; d <= this.bodyLen; d += this.spacing * 2) {
       const q = this.sample(d); const cx = q.x + q.nx * this.R, cy = q.y + q.ny * this.R;
-      for (const t of env.plats) if (t.kind === 'text' && cx > t.x + 1 && cx < t.x + t.w - 1 && cy > t.y + 1 && cy < t.y + t.h - 1) return true;
+      for (const t of env.texts) if (cx > t.x + 1 && cx < t.x + t.w - 1 && cy > t.y + 1 && cy < t.y + t.h - 1) return true;
     }
     return false;
   }
@@ -419,6 +428,8 @@ export class Creature {
   update(dt: number, env: Env) {
     dt = Math.min(dt, 0.07);
     this.t += dt; this.actT += dt;
+    { const dk = Math.exp(-dt * 7); this.sm.x *= dk; this.sm.y *= dk; }
+    if (this.surf) { this.visited.add(this.surf.p.id); if (this.visited.size > 400) this.visited.clear(); }
     if (this.silk && this.mode !== 'drop') { this.silk.a -= dt * 0.8; if (this.silk.a <= 0) this.silk = null; }
     if (env.resizing) { this.speed *= 0.5; this.updateParams(dt, env); return; }
     this.reactToMouse(env);
@@ -447,6 +458,7 @@ export class Creature {
           this.goalS = null; this.speed = 0;
           const e = this.pendingEdge; this.pendingEdge = null;
           if (e) this.takeEdge(e, env);
+          else if (this.afterWalk === 'lower') { this.afterWalk = null; if (this.landingBelow(this.head.x, this.head.y, env)) { this.goalS = null; this.letGo(); } else this.start('idle', 1.5); }
           else if (env.food?.landed && env.food.landed.p.id === sf.p.id && this.nearFood(env)) this.start('eat', 4.5);
           else this.start('idle', this.dur('short', rnd));
         }
@@ -458,7 +470,7 @@ export class Creature {
         this.curlT = f < 0.5 ? 0.75 : 0; this.headLiftT = 0.35;
         if (f >= 0.5 && !this.data.flipped) { this.data.flipped = true; if (!this.flip()) { this.goalS = null; this.pendingEdge = null; this.stat.blockedTurns++; } this.curl = Math.max(this.curl, 0.75); }
         if (f >= 1) {
-          if (this.goalS !== null) this.start('walk', 120, { top: rr(rnd, this.sp.speed[0], this.sp.speed[1]) * this.scale });
+          if (this.goalS !== null) { this.newGait(rnd); this.start('walk', 120, { top: rr(rnd, this.sp.speed[0], this.sp.speed[1]) * this.scale * this.gaitF }); }
           else this.start('idle', 2);
         }
         break;
@@ -490,6 +502,19 @@ export class Creature {
       }
       case 'fade': { this.speed = 0; this.alpha = Math.max(0, 1 - this.actT / this.actDur); if (this.actT >= this.actDur) { this.alpha = 0; this.start('wait', rr(rnd, 1, 3)); } break; }
       case 'wait': if (this.actT >= this.actDur && !((env.frame && !this.preferDescend && rnd() < 0.4 && this.enterFromEdge(env)) || this.descend(env) || this.enterFromEdge(env) || this.enterFromEdge(env, true))) { this.actT = 0; this.actDur = 1.5; } break;   // a page that is text from edge to edge: just peek in at the window edge
+      case 'greet': {
+        this.speed *= 0.85;
+        const f = this.actT / this.actDur, k = this.data.kind as string;
+        this.curlT = 0; this.stretchT = 0; this.headLiftT = 0.2;
+        if (k === 'nod') this.headLiftT = Math.sin(this.actT * 7) > 0 ? 0.55 : 0.05;
+        else if (k === 'wave') this.headLiftT = 0.6;
+        else if (k === 'stretch') { this.stretchT = f < 0.6 ? 0.2 : 0; this.headLiftT = 0.45; }
+        else if (k === 'bounce') { if (this.squash < 0.05 && f < 0.8) this.squash = 0.9; this.headLiftT = 0.3; }
+        else if (k === 'curl') { this.curlT = f < 0.55 ? 0.6 : 0; this.headLiftT = 0.4; }
+        else if (k === 'wiggle') this.headLiftT = 0.3 + 0.2 * Math.sin(this.actT * 5);
+        if (this.actT >= this.actDur) this.choose(env);
+        break;
+      }
       case 'look': case 'inspect': case 'stretch': default: {
         this.speed *= 0.85;
         if (this.act === 'stretch') { const f = this.actT / this.actDur; this.stretchT = f < 0.55 ? 0.18 : 0; this.headLiftT = f < 0.55 ? 0.4 : 0; }
@@ -499,7 +524,7 @@ export class Creature {
     // gait: the phase runs only while actually moving
     const moving = (this.act === 'walk' || this.act === 'cross') ? Math.min(1, this.speed / (6 * this.scale)) : 0;
     this.walkAmt += (moving - this.walkAmt) * Math.min(1, dt * 4);
-    if (this.walkAmt > 0.02) this.phase += g.freq * 6.283 * dt * (0.6 + 0.4 * this.walkAmt);
+    if (this.walkAmt > 0.02) this.phase += g.freq * this.gaitF * 6.283 * dt * (0.6 + 0.4 * this.walkAmt);
     if (this.act !== 'hide' && this.act !== 'hidden' && this.act !== 'peek' && this.act !== 'emerge') { this.u += (0 - this.u) * Math.min(1, dt * 4); if (this.u < 0.01) this.occluder = null; }
     else if (this.surf) this.occluder = this.surf.p;
     // resting on top of text is fine for a moment, not for long: move on
@@ -580,7 +605,7 @@ export class Creature {
     for (const p of env.plats) {
       if (py > p.y + 0.5 || h.y < p.y || h.x < p.x + 2 || h.x > p.x + p.w - 2) continue;
       if (blockedAt(env, h.x, p.y - this.R) || p.y < this.R * 3 || p.y < env.view.y + this.R * 2) continue;
-      if (env.plats.some(t => t.kind === 'text' && t !== p && h.x > t.x && h.x < t.x + t.w && p.y - this.R > t.y && p.y - this.R < t.y + t.h)) continue;   // not onto a spot that lies over text   // never land where the body would stick out of the page/view top
+      if (env.texts.some(t => h.x > t.x && h.x < t.x + t.w && p.y - this.R > t.y && p.y - this.R < t.y + t.h)) continue;   // not onto a spot that lies over text   // never land where the body would stick out of the page/view top
       this.arriveOn(p, h.x - p.x, h.nx, 0, env); this.squash = 0.6;
       this.start('idle', rr(env.rnd, 1.5, 3.5));
       if (this.plan) this.continuePlan(env);
@@ -594,10 +619,23 @@ export class Creature {
     if (h.y > env.docH + 40 || h.y > env.view.y + env.view.h + 400) { this.alpha = 0; this.start('wait', 1.5); }
   }
 
+  /** A click: look toward it; close by, say hello (a different greeting each time). */
+  greet(px: number, py: number, near: boolean, rnd: () => number) {
+    if (this.mode !== 'surface' || !this.surf || this.alpha < 0.5) return;
+    if (['drop', 'cross', 'hide', 'hidden', 'peek', 'emerge', 'eat', 'startled', 'wait', 'fade', 'turn', 'greet'].includes(this.act)) return;
+    const h = this.head;
+    this.lookT = { x: clamp((px - h.x) / 160, -1, 1), y: clamp((py - h.y) / 160, -1, 1) }; this.lookIn = 2.5;
+    if (!near || this.act === 'walk') return;     // far away or busy walking: just a glance
+    const kinds = ['nod', 'wave', 'stretch', 'bounce', 'curl', 'wiggle'];
+    const prevKind = this.data?.kind; let k = kinds[Math.floor(rnd() * kinds.length)]; if (k === prevKind) k = kinds[(kinds.indexOf(k) + 1) % kinds.length];
+    this.goalS = null; this.pendingEdge = null; this.plan = null;
+    this.start('greet', rr(rnd, 1.8, 2.8), { kind: k });
+  }
+
   private reactToMouse(env: Env) {
     const m = env.mouse; if (!m) return;
     const h = this.head; const d = Math.hypot(m.x - h.x, m.y - h.y);
-    if (['drop', 'cross', 'startled', 'hidden', 'hide', 'eat', 'turn'].includes(this.act)) return;
+    if (['drop', 'cross', 'startled', 'hidden', 'hide', 'eat', 'turn', 'greet'].includes(this.act)) return;
     if (env.caps.extraAnims && d < 60 && m.speed > 900 && this.t - this.lastStartled > 12) { this.lastStartled = this.t; this.goalS = null; this.pendingEdge = null; this.start('startled', 1); }
     else if (d < 200 && this.act === 'sleep' && m.speed > 400) this.start('look', 3);
     else if (d < 240 && (this.act === 'idle' || this.act === 'look')) this.lookT = { x: clamp((m.x - h.x) / 200, -1, 1), y: clamp((m.y - h.y) / 200, -1, 1) };
@@ -617,7 +655,7 @@ export class Creature {
     for (let i = 0; i < 2; i++) {
       const a = this.ant[i];
       const nz = Math.sin(this.t * (1.3 + i * 0.7) + i * 2) * 0.2;
-      const ex = (this.act === 'inspect' ? 0.7 : this.act === 'startled' ? -0.7 : 0.1) * Math.sin(this.t * (5 + i * 1.3));
+      const ex = (this.act === 'inspect' ? 0.7 : this.act === 'startled' ? -0.7 : this.act === 'greet' ? (this.data.kind === 'wave' || this.data.kind === 'wiggle' ? 1.2 : 0.6) : 0.1) * Math.sin(this.t * (this.act === 'greet' ? 9 : 5 + i * 1.3));
       const target = (this.act === 'sleep' || this.act === 'curl' ? -0.5 : 0) + this.look.x * 0.3 + nz + ex;
       a.v += ((target - a.a) * 55 - a.v * 7) * dt; a.a += a.v * dt;
     }

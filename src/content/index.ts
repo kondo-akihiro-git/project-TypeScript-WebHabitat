@@ -36,7 +36,7 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
 
   let running = false, raf = 0, last = 0, acc = 0, dpr = 1, VW = 0, VH = 0, errors = 0;
   let profile: Profile = pickProfile(location, document, caps.profiles);
-  let plats: Platform[] = [], avoid: Rect[] = [], byId = new Map<number, Platform>(), graph: Graph = new Map(), scanMs = 0;
+  let plats: Platform[] = [], texts: Platform[] = [], avoid: Rect[] = [], byId = new Map<number, Platform>(), graph: Graph = new Map(), scanMs = 0;
   let prevRects = new Map<number, Rect>();
   const creatures: Creature[] = [];
   let food: Food | null = null, foodSeq = 0;
@@ -70,7 +70,7 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
     const claimed = new Set<number>(); for (const c of creatures) if (c.surf) claimed.add(c.surf.p.id);
     const d = docSize();
     return {
-      plats, byId, graph, avoid, docW: d.w, docH: d.h, view: view(),
+      plats, texts, byId, graph, avoid, docW: d.w, docH: d.h, view: view(),
       mouse: mouse.t > performance.now() - 500 ? { x: mouse.x + scrollX, y: mouse.y + scrollY, speed: mouse.speed } : null,
       caps, weights: profile.weights, claimed, rnd, textLayer: eff.textLayer, food, resizing: performance.now() < resizingUntil, frame: frameP,
     };
@@ -79,8 +79,8 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
   function rescan() {
     prevRects = new Map(plats.map(p => [p.id, { x: p.x, y: p.y, w: p.w, h: p.h }]));
     const r = scan(profile, document, [front.host, back.host], document.activeElement);
-    plats = r.plats; avoid = r.avoid; scanMs = r.ms; byId = new Map(plats.map(p => [p.id, p])); if (frameP) byId.set(frameP.id, frameP);
-    const reach = Math.max(14, (creatures[0]?.bodyLen ?? 60 * scale()) * 0.55);
+    texts = r.plats.filter(p => p.kind === 'text'); plats = r.plats.filter(p => p.kind !== 'text'); avoid = r.avoid; scanMs = r.ms; byId = new Map(plats.map(p => [p.id, p])); if (frameP) byId.set(frameP.id, frameP);
+    const reach = Math.max(14, (creatures[0]?.bodyLen ?? 60 * scale()) * 0.9);
     graph = buildGraph(plats, avoid, reach);
     const e = env();
     for (const c of creatures) c.rebind(e, prevRects);
@@ -108,20 +108,31 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
     const real = Math.min(acc, 1), step = Math.min(acc, 0.1); acc = 0;   // real = wall-clock time since the last processed frame
     const t0 = performance.now();
     try {
-      // clear only what was drawn last frame
-      for (const L of [front, back]) { L.ctx.setTransform(dpr, 0, 0, dpr, 0, 0); for (const [x, y, w, h] of L.dirty) L.ctx.clearRect(x, y, w, h); L.dirty = []; }
+      clearLayers();
       if (document.fullscreenElement) return;
       updateFrame();
       const e = env();
       mouse.speed *= 0.85;
       stepFood(step, e);
+      paintAll(e, reduced ? step * 0.5 : step, real);
+    } catch (err) {
+      errors++; if (__TEST__) (W.__whErrors ??= []).push(String((err as any)?.stack || err).slice(0, 300));
+      if (errors > 20) stop();          // never keep failing inside someone's page
+    }
+    if (__TEST__) { frameTimes.push(performance.now() - t0); logicTimes.push(logicMs); logicMs = 0; if (frameTimes.length > 300) { frameTimes.shift(); logicTimes.shift(); } }
+  }
+  /** Clear only what was drawn last frame. */
+  function clearLayers() { for (const L of [front, back]) { L.ctx.setTransform(dpr, 0, 0, dpr, 0, 0); for (const [x, y, w, h] of L.dirty) L.ctx.clearRect(x, y, w, h); L.dirty = []; } }
+  /** Advance (step > 0) and draw every creature. With step 0 it only redraws, e.g. right after a resize wiped the canvas. */
+  function paintAll(e: Env, step: number, real: number) {
+    {
       const v = e.view;
       for (const c of creatures) {
         const tl = performance.now();
-        c.update(reduced ? step * 0.5 : step, e);
+        c.update(step, e);
         const h = c.head;
         const on = h.x > v.x - 40 && h.x < v.x + v.w + 40 && h.y > v.y - 60 && h.y < v.y + v.h + 60;
-        if (!on && c.act !== 'drop' && c.act !== 'wait') { c.offscreen += real; if (c.offscreen > 1.5) { c.offscreen = 0; c.descend(e) || c.start('wait', 1.2); } } else c.offscreen = 0;
+        if (!on && c.act !== 'drop' && c.act !== 'wait') { c.offscreen += real; if (step > 0 && c.offscreen > 1.5) { c.offscreen = 0; c.descend(e) || c.start('wait', 1.2); } } else c.offscreen = 0;
         if (!on && c.act !== 'drop') continue;
         const segs = layout(c);
         if (__TEST__) logicMs += performance.now() - tl;
@@ -135,11 +146,7 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
         const m = 16 * c.scale + 4;
         L.dirty.push([x0 - scrollX - m, y0 - scrollY - m, x1 - x0 + 2 * m, y1 - y0 + 2 * m]);
       }
-    } catch (err) {
-      errors++; if (__TEST__) (W.__whErrors ??= []).push(String((err as any)?.stack || err).slice(0, 300));
-      if (errors > 20) stop();          // never keep failing inside someone's page
     }
-    if (__TEST__) { frameTimes.push(performance.now() - t0); logicTimes.push(logicMs); logicMs = 0; if (frameTimes.length > 300) { frameTimes.shift(); logicTimes.shift(); } }
   }
 
   function stepFood(dt: number, e: Env) {
@@ -193,8 +200,16 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
   const onCtx = (e: MouseEvent) => { lastCtx = { x: e.clientX, y: e.clientY }; };
   // on phones a tap right next to it makes it flinch (the tap itself still goes to the page)
   const onDown = (e: PointerEvent) => { if (e.pointerType !== 'mouse') { mouse = { x: e.clientX, y: e.clientY, speed: 1500, t: performance.now() }; } };
+  const onClick = (e: MouseEvent) => {
+    const x = e.clientX + scrollX, y = e.clientY + scrollY;
+    for (const c of creatures) { const near = Math.hypot(c.head.x - x, c.head.y - y) < 220 * c.scale; c.greet(x, y, near, rnd); }
+  };
   const onVis = () => { if (document.hidden) stopLoop(); else startLoop(); };
-  const onResize = () => { resize(); resizingUntil = performance.now() + 300; schedule(120); };
+  const onResize = () => {
+    resize(); resizingUntil = performance.now() + 300; schedule(120);
+    // resizing a canvas wipes it: put the creature straight back in the same task, so it never blinks out while zooming
+    try { if (running && !document.fullscreenElement) { clearLayers(); updateFrame(); paintAll(env(), 0, 0); } } catch { /* next frame will redraw */ }
+  };
   const onScroll = () => { if (Math.abs(scrollY - lastScanY) > innerHeight * 0.6 && performance.now() - lastScan > 400) schedule(150); };
   const onFocus = () => schedule(80);
   const onMsg = (m: any) => { if (m?.type === 'wh-feed') feed(m.atCursor ? lastCtx.x : undefined, m.atCursor ? lastCtx.y : undefined); };
@@ -207,6 +222,7 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
     addEventListener('mousemove', onMouse, { passive: true, capture: true });
     addEventListener('contextmenu', onCtx, { passive: true, capture: true });
     addEventListener('pointerdown', onDown, { passive: true, capture: true });
+    addEventListener('click', onClick, { passive: true, capture: true });
     addEventListener('resize', onResize); addEventListener('scroll', onScroll, { passive: true });
     addEventListener('focusin', onFocus); addEventListener('focusout', onFocus);
     document.addEventListener('visibilitychange', onVis);
@@ -215,7 +231,7 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
   }
   function stop() {
     stopLoop(); mo.disconnect(); ro.disconnect(); clearTimeout(timer);
-    removeEventListener('mousemove', onMouse, true); removeEventListener('contextmenu', onCtx, true); removeEventListener('pointerdown', onDown, true);
+    removeEventListener('mousemove', onMouse, true); removeEventListener('contextmenu', onCtx, true); removeEventListener('pointerdown', onDown, true); removeEventListener('click', onClick, true);
     removeEventListener('resize', onResize); removeEventListener('scroll', onScroll);
     removeEventListener('focusin', onFocus); removeEventListener('focusout', onFocus);
     document.removeEventListener('visibilitychange', onVis);
@@ -269,7 +285,7 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
       if (d.whTest === 'size') { settings.size = d.value; eff = effective(settings, caps); for (const c of creatures) c.setScale(scale()); }
       if (d.whTest === 'sim') {
         // fast-forward the simulation against this page's real terrain and collect invariants
-        const e = env(); const res = { frames: 0, nan: 0, outDoc: 0, inAvoid: 0, offView: 0, jumps: 0, acts: {} as Record<string, number>, stuckMax: 0, respawns: 0, errors: 0, gaps: 0, textCover: 0, coverRun: 0, coverMax: 0, turns: 0, moving: 0, onFrame: 0, visible: 0 };
+        const e = env(); const res = { frames: 0, nan: 0, outDoc: 0, inAvoid: 0, offView: 0, jumps: 0, acts: {} as Record<string, number>, stuckMax: 0, respawns: 0, errors: 0, gaps: 0, textCover: 0, coverRun: 0, coverMax: 0, back: 0, turns: 0, moving: 0, onFrame: 0, visible: 0 };
         const t0 = creatures[0]?.stat.turns ?? 0;
         let still = 0, lx = 0, ly = 0;
         const fr0 = frameP;
@@ -277,6 +293,7 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
           try {
             for (const c of creatures) {
               c.update(1 / 30, e); const h = c.head; res.frames++;
+              { const pv = (c as any).__ph; if (pv && (c.act === 'walk' || c.act === 'cross')) { const mx = h.x - pv.x, my = h.y - pv.y; if (Math.hypot(mx, my) > 0.25) { const nk = c.sample(c.spacing * 1.2); if (mx * (h.x - nk.x) + my * (h.y - nk.y) < 0) { res.back++; (res as any).backActs ??= {}; const kk = c.act + '/' + c.mode + '/' + (c.surf?.p.kind ?? '-') + '/prev=' + c.prev + (c.actT < 0.2 ? '/start' : ''); (res as any).backActs[kk] = ((res as any).backActs[kk] ?? 0) + 1; } } } (c as any).__ph = { x: h.x, y: h.y }; }
               res.acts[c.act] = (res.acts[c.act] ?? 0) + 1;
               if (!Number.isFinite(h.x) || !Number.isFinite(h.y)) res.nan++;
               if (h.x < -5 || h.x > e.docW + 5 || h.y < -500 || h.y > e.docH + 50) res.outDoc++;
