@@ -152,3 +152,33 @@ test('click: it looks toward the click and greets with different greetings; layo
   }
   assert.ok(greeted > 10 && kinds.size >= 3, 'greetings too uniform ' + greeted + ' ' + [...kinds]);
 });
+
+test('edge-only life: always moving, mostly sideways, never hidden, never off the window edges', () => {
+  const R = CATERPILLAR.radii[0];
+  const e = world(); e.plats.length = 0; e.byId.clear(); e.graph = new Map(); e.texts = []; e.edgeOnly = true;
+  e.frame = { id: -7, kind: 'frame', solid: false, backOK: false, el: null, x: R, y: R, w: 900 - 2 * R, h: 900 - 2 * R }; e.byId.set(-7, e.frame);
+  e.avoid = [{ x: 300, y: 860, w: 120, h: 40 }];   // something to keep clear of on the floor
+  const c = new Creature(CATERPILLAR, 1, 1, seeded(21)); c.start('wait', 0.3);
+  let vis = 0, still = 0, stillMax = 0, dx = 0, dy = 0, hid = 0, off = 0, back = 0, ph: { x: number; y: number } | null = null, minAlpha = 1;
+  for (let i = 0; i < 30 * 60 * 20; i++) {
+    c.update(1 / 30, e);
+    if (c.alpha < 0.5) continue; vis++;
+    if (i > 30 * 3) minAlpha = Math.min(minAlpha, c.alpha);
+    if (c.surf?.p.kind !== 'frame') off++;
+    if (c.u > 0.01) hid++;
+    if (ph) {
+      const mx = c.head.x - ph.x, my = c.head.y - ph.y, d = Math.hypot(mx, my);
+      dx += Math.abs(mx); dy += Math.abs(my);
+      if (d < 0.05) { still++; stillMax = Math.max(stillMax, still); } else still = 0;
+      if (c.act === 'walk' && d > 0.25) { const nk = c.sample(c.spacing * 1.2); if (mx * (c.head.x - nk.x) + my * (c.head.y - nk.y) < 0) back++; }
+    }
+    ph = { x: c.head.x, y: c.head.y };
+  }
+  assert.ok(vis > 30 * 60 * 19.5, 'was out of sight ' + vis);
+  assert.equal(off, 0, 'left the window edges');
+  assert.equal(hid, 0, 'hid');
+  assert.equal(back, 0, 'moved backwards');
+  assert.ok(stillMax / 30 < 1.6, 'stood still for ' + stillMax / 30 + 's');
+  assert.ok(dx / (dx + dy) > 0.7, 'not sideways enough ' + dx / (dx + dy));
+  assert.ok(minAlpha > 0.99, 'faded');
+});

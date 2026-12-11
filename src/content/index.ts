@@ -36,9 +36,10 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
 
   let running = false, raf = 0, last = 0, acc = 0, dpr = 1, VW = 0, VH = 0, errors = 0;
   let profile: Profile = pickProfile(location, document, caps.profiles);
-  let plats: Platform[] = [], texts: Platform[] = [], avoid: Rect[] = [], byId = new Map<number, Platform>(), graph: Graph = new Map(), scanMs = 0;
+  let lastScanPlats: Platform[] = [], plats: Platform[] = [], texts: Platform[] = [], avoid: Rect[] = [], byId = new Map<number, Platform>(), graph: Graph = new Map(), scanMs = 0;
   let prevRects = new Map<number, Rect>();
   const creatures: Creature[] = [];
+  const lastSegs = new Map<Creature, { x: number; y: number; r: number }[]>();
   let food: Food | null = null, foodSeq = 0;
   let mouse = { x: -999, y: -999, speed: 0, t: 0 };
   let lastCtx = { x: -1, y: -1 };
@@ -60,6 +61,7 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
     const old = frameP;
     if (old && Math.abs(old.x - nu.x) < 0.01 && Math.abs(old.y - nu.y) < 0.01 && Math.abs(old.w - nu.w) < 0.01 && Math.abs(old.h - nu.h) < 0.01) return;
     frameP = nu; byId.set(nu.id, nu);
+    if (old && food?.landed?.p.id === nu.id) { food.x += nu.x - old.x; food.y += nu.y - old.y; food.landed.p = nu; }
     if (old) for (const c of creatures) c.frameChanged(old, nu);
   }
   const palette = () => { const sp = species(); return sp.palettes.find(p => p.id === eff.palette && (!p.premium || caps.customize)) ?? sp.palettes[0]; };
@@ -72,14 +74,15 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
     return {
       plats, texts, byId, graph, avoid, docW: d.w, docH: d.h, view: view(),
       mouse: mouse.t > performance.now() - 500 ? { x: mouse.x + scrollX, y: mouse.y + scrollY, speed: mouse.speed } : null,
-      caps, weights: profile.weights, claimed, rnd, textLayer: eff.textLayer, food, resizing: performance.now() < resizingUntil, frame: frameP,
+      caps, weights: profile.weights, claimed, rnd, textLayer: eff.textLayer, food, resizing: performance.now() < resizingUntil, frame: frameP, edgeOnly: true,
     };
   }
 
   function rescan() {
     prevRects = new Map(plats.map(p => [p.id, { x: p.x, y: p.y, w: p.w, h: p.h }]));
     const r = scan(profile, document, [front.host, back.host], document.activeElement);
-    texts = r.plats.filter(p => p.kind === 'text'); plats = r.plats.filter(p => p.kind !== 'text'); avoid = r.avoid; scanMs = r.ms; byId = new Map(plats.map(p => [p.id, p])); if (frameP) byId.set(frameP.id, frameP);
+    // the creature lives on the window's edges only: page surfaces are not used (the scan is kept for the interaction zones it must keep clear of)
+    lastScanPlats = r.plats; texts = []; plats = []; avoid = r.avoid; scanMs = r.ms; byId = new Map(plats.map(p => [p.id, p])); if (frameP) byId.set(frameP.id, frameP);
     const reach = Math.max(14, (creatures[0]?.bodyLen ?? 60 * scale()) * 0.9);
     graph = buildGraph(plats, avoid, reach);
     const e = env();
@@ -88,7 +91,7 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
     population();
   }
   function population() {
-    const want = caps.multi ? profile.maxCreatures(plats) : 1;
+    const want = caps.multi ? profile.maxCreatures(lastScanPlats) : 1;
     while (creatures.length < want) {
       const c = new Creature(species(), scale(), creatures.length + 1, rnd);
       c.start('wait', 0.4 + creatures.length * 2.5); creatures.push(c);
@@ -103,8 +106,7 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
   function frame(now: number) {
     raf = requestAnimationFrame(frame);
     const dt = (now - last) / 1000; last = now; acc += dt;
-    const calm = creatures.every(c => c.act === 'sleep' || c.act === 'hidden' || c.act === 'curl' || c.act === 'wait');
-    if (acc < (calm ? 1 / 12 : 1 / 30)) return;
+    if (acc < 1 / 30) return;
     const real = Math.min(acc, 1), step = Math.min(acc, 0.1); acc = 0;   // real = wall-clock time since the last processed frame
     const t0 = performance.now();
     try {
@@ -134,7 +136,7 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
         const on = h.x > v.x - 40 && h.x < v.x + v.w + 40 && h.y > v.y - 60 && h.y < v.y + v.h + 60;
         if (!on && c.act !== 'drop' && c.act !== 'wait') { c.offscreen += real; if (step > 0 && c.offscreen > 1.5) { c.offscreen = 0; c.descend(e) || c.start('wait', 1.2); } } else c.offscreen = 0;
         if (!on && c.act !== 'drop') continue;
-        const segs = layout(c);
+        const segs = layout(c); lastSegs.set(c, segs);
         if (__TEST__) logicMs += performance.now() - tl;
         const L = wantsBack(c, segs, eff.textLayer) ? back : front;
         if (__TEST__) (c as any).canvas = L === back ? 'back' : 'front';
@@ -157,7 +159,9 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
         if (py > p.y + 0.5 || food.y < p.y || food.x < p.x + 2 || food.x > p.x + p.w - 2) continue;
         food.y = p.y; food.landed = { p, s: food.x - p.x }; break;
       }
-      if (food.y > e.docH || food.y > e.view.y + e.view.h + 200) food = null;
+      const fr = e.frame;
+      if (!food.landed && fr && py <= fr.y + fr.h && food.y >= fr.y + fr.h && food.x > fr.x + 6 && food.x < fr.x + fr.w - 6) { food.y = fr.y + fr.h; food.landed = { p: fr, s: fr.w + fr.h + (fr.x + fr.w - food.x) }; }
+      if (!food.landed && (food.y > e.docH || food.y > e.view.y + e.view.h + 200)) food = null;
     } else if (food.left <= 0 || performance.now() - food.born > 180000) food = null;
   }
   function feed(clientX?: number, clientY?: number) {
@@ -200,6 +204,16 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
   const onCtx = (e: MouseEvent) => { lastCtx = { x: e.clientX, y: e.clientY }; };
   // on phones a tap right next to it makes it flinch (the tap itself still goes to the page)
   const onDown = (e: PointerEvent) => { if (e.pointerType !== 'mouse') { mouse = { x: e.clientX, y: e.clientY, speed: 1500, t: performance.now() }; } };
+  // a click on the creature itself belongs to the creature: the page underneath does not get it
+  const onCreatureHit = (e: MouseEvent | PointerEvent) => {
+    const x = e.clientX + scrollX, y = e.clientY + scrollY;
+    for (const c of creatures) {
+      if (c.alpha < 0.3) continue;
+      const sg = lastSegs.get(c); if (!sg) continue;
+      if (sg.some(g => Math.hypot(g.x - x, g.y - y) <= g.r + 3)) { e.stopImmediatePropagation(); e.stopPropagation(); if (e.cancelable) e.preventDefault(); return; }
+    }
+  };
+  const HIT_EVENTS = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'auxclick'] as const;
   const onClick = (e: MouseEvent) => {
     const x = e.clientX + scrollX, y = e.clientY + scrollY;
     for (const c of creatures) { const near = Math.hypot(c.head.x - x, c.head.y - y) < 220 * c.scale; c.greet(x, y, near, rnd); }
@@ -223,6 +237,7 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
     addEventListener('contextmenu', onCtx, { passive: true, capture: true });
     addEventListener('pointerdown', onDown, { passive: true, capture: true });
     addEventListener('click', onClick, { passive: true, capture: true });
+    for (const t of HIT_EVENTS) addEventListener(t, onCreatureHit as EventListener, { capture: true });
     addEventListener('resize', onResize); addEventListener('scroll', onScroll, { passive: true });
     addEventListener('focusin', onFocus); addEventListener('focusout', onFocus);
     document.addEventListener('visibilitychange', onVis);
@@ -231,7 +246,7 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
   }
   function stop() {
     stopLoop(); mo.disconnect(); ro.disconnect(); clearTimeout(timer);
-    removeEventListener('mousemove', onMouse, true); removeEventListener('contextmenu', onCtx, true); removeEventListener('pointerdown', onDown, true); removeEventListener('click', onClick, true);
+    removeEventListener('mousemove', onMouse, true); removeEventListener('contextmenu', onCtx, true); removeEventListener('pointerdown', onDown, true); removeEventListener('click', onClick, true); for (const t of HIT_EVENTS) removeEventListener(t, onCreatureHit as EventListener, true);
     removeEventListener('resize', onResize); removeEventListener('scroll', onScroll);
     removeEventListener('focusin', onFocus); removeEventListener('focusout', onFocus);
     document.removeEventListener('visibilitychange', onVis);
