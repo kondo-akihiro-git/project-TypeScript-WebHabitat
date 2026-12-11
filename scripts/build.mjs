@@ -15,8 +15,9 @@ await bundle('extension', false);
 rmSync('build-test', { recursive: true, force: true }); mkdirSync('build-test/ext', { recursive: true });
 cpSync('extension/icons', 'build-test/ext/icons', { recursive: true });
 await bundle('build-test/ext', true);
+const baseName = JSON.parse(readFileSync('extension/_locales/ja/messages.json', 'utf8')).extName.message; // suffixed builds show a plain name (a suffix next to __MSG_x__ would not be translated)
 const m = JSON.parse(readFileSync('extension/manifest.json', 'utf8'));
-m.name += ' (TEST)'; m.host_permissions = ['<all_urls>']; m.content_scripts = [{ matches: ['<all_urls>'], js: ['dist/content.js'], run_at: 'document_idle' }];
+m.name = baseName + ' (TEST)'; m.host_permissions = ['<all_urls>']; m.content_scripts = [{ matches: ['<all_urls>'], js: ['dist/content.js'], run_at: 'document_idle' }];
 writeFileSync('build-test/ext/manifest.json', JSON.stringify(m, null, 1));
 // personal build for the owner (OWNER_KEY=WH-… node scripts/build.mjs): production code on every page, paid features unlocked on first run.
 // Written to release-owner/ (git-ignored); the key is only inside that local build and is never published.
@@ -25,7 +26,7 @@ if (process.env.OWNER_KEY) {
   cpSync('extension/icons', 'release-owner/ext/icons', { recursive: true });
   await bundle('release-owner/ext', false, process.env.OWNER_KEY);
   const o = JSON.parse(readFileSync('extension/manifest.json', 'utf8'));
-  o.name += ' (owner)'; o.host_permissions = [...(o.host_permissions || []), '<all_urls>']; o.content_scripts = [{ matches: ['<all_urls>'], js: ['dist/content.js'], run_at: 'document_idle' }];
+  o.name = baseName + ' (owner)'; o.host_permissions = [...(o.host_permissions || []), '<all_urls>']; o.content_scripts = [{ matches: ['<all_urls>'], js: ['dist/content.js'], run_at: 'document_idle' }];
   writeFileSync('release-owner/ext/manifest.json', JSON.stringify(o, null, 1));
 }
 if (process.argv.includes('--zip')) { mkdirSync('release', { recursive: true }); rmSync('release/web-habitat.zip', { force: true }); execSync('cd extension && zip -qr ../release/web-habitat.zip manifest.json dist icons _locales', { stdio: 'inherit' }); }
