@@ -51,7 +51,7 @@
   "message": "Dar de comer"
  },
  "hint": {
-  "message": "También puedes dar de comer con clic derecho en «Poner comida aquí» o con Alt+Shift+F."
+  "message": "Con clic derecho puedes poner comida aquí."
  },
  "permDenied": {
   "message": "Se necesita permiso para mostrarla en todos los sitios."

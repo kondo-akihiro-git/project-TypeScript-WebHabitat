@@ -51,7 +51,7 @@
   "message": "Feed it"
  },
  "hint": {
-  "message": "You can also feed it with right-click \"Put food here\" or Alt+Shift+F."
+  "message": "Right-click to put food here."
  },
  "permDenied": {
   "message": "Permission is needed to show it on all sites."

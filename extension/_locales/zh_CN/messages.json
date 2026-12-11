@@ -51,7 +51,7 @@
   "message": "喂食"
  },
  "hint": {
-  "message": "也可以右键选择“在这里放食物”，或按 Alt+Shift+F 喂食。"
+  "message": "右键点击，就能在这里放食物。"
  },
  "permDenied": {
   "message": "要在所有网站上显示，需要先授予权限。"
