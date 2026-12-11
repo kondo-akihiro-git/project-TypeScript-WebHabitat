@@ -40,6 +40,7 @@ export class Creature {
   act: Act = 'wait'; actT = 0; actDur = 1; prev: Act = 'wait'; data: any = {};
   goalS: number | null = null; pendingEdge: Edge | null = null; plan: Edge[] | null = null; lastPid = -1;
   t = 0; alpha = 0; offscreen = 0; stuck = 0; lastStartled = -99;
+  turnK = 0; turnM = 0;   // turning round: body gathers up (K), its ends swap places over the top (M), then it unfolds
   curl = 0; curlT = 0; stretch = 0; stretchT = 0; headLift = 0; headLiftT = 0;
   eye = 1; eyeT = 1; blinkIn = 3; blinkT = 0; eyeOpen = 1; breath = 0; squash = 0; eating = 0;
   u = 0; uMode: 'in' | 'out' = 'out'; occluder: Platform | null = null;
@@ -82,7 +83,9 @@ export class Creature {
     if (!P.length) { P.unshift(pt); return; }
     const d = Math.hypot(h.x - P[0].x, h.y - P[0].y);
     if (d > 3 * this.scale + 40 && this.act !== 'drop') { this.stat.jumps++; this.stat.why = `${this.prev}>${this.act}/${this.mode} d=${d | 0} h=${h.x | 0},${h.y | 0} p0=${P[0].x | 0},${P[0].y | 0} pid=${pid}/${P[0].pid} s=${s | 0}/${P[0].s | 0} rb=${this.lastRebind}`; }
-    if (d >= 1.2) { pt.l = d; this.total += d; P.unshift(pt); }
+    // the newest point follows the head; a new point is only laid down once the head is 2px past the previous one (slow walking used to leave a sparse trail that cut corners)
+    const d1 = P[1] ? Math.hypot(h.x - P[1].x, h.y - P[1].y) : d;
+    if (d1 >= 2 || (!P[1] && d >= 1.2)) { pt.l = d; this.total += d; P.unshift(pt); }
     else { const nd = P[1] ? Math.hypot(h.x - P[1].x, h.y - P[1].y) : 0; this.total += nd - P[0].l; Object.assign(P[0], pt, { l: nd }); }
     const max = this.bodyLen + 60;
     while (this.total > max && P.length > 3) { P.pop(); this.total -= P[P.length - 1].l; P[P.length - 1].l = 0; }
@@ -202,7 +205,7 @@ export class Creature {
   // ---------- action machine ----------
   start(a: Act, dur: number, data: any = {}) {
     this.prev = this.act; this.act = a; this.actT = 0; this.actDur = dur; this.data = data;
-    this.curlT = 0; this.stretchT = 0; this.headLiftT = 0; this.eyeT = 1;
+    this.curlT = 0; this.stretchT = 0; this.headLiftT = 0; this.eyeT = 1; this.turnK = 0; this.turnM = 0;
     if (a === 'curl') { this.curlT = 0.75; this.eyeT = 0.3; }
     if (a === 'sleep') { this.curlT = 0.9; this.eyeT = 0; }
     if (a === 'inspect') this.headLiftT = 0.9;
@@ -292,27 +295,13 @@ export class Creature {
       default: this.startLocalWalk(env);
     }
   }
-  /** Edge-only life: keep walking along the window's edges, mostly sideways along the bottom and top; turn round (not back up); the side walls only now and then. */
+  /** Edge-only life: keep going the way it is heading, round the corners, up the walls and along the ceiling; only now and then turn round (the way a caterpillar does). */
   private chooseEdge(env: Env) {
-    const fr = env.frame!, sf = this.surf!, rnd = env.rnd, W = fr.w, H = fr.h, P = perim(fr);
-    const starts = [0, W, W + H, 2 * W + H, P];
-    const s = wrap(sf.s, P); let seg = 0; while (seg < 3 && s >= starts[seg + 1]) seg++;
-    const m = Math.min(this.R * 2.5, (starts[seg + 1] - starts[seg]) / 4);
-    const lo = starts[seg] + m, hi = starts[seg + 1] - m, horizontal = seg === 0 || seg === 2;
-    const pSwitch = horizontal ? 0.08 : 0.6;
-    for (let k = 0; k < 8; k++) {
-      let target: number, force: 1 | -1 | undefined;
-      if (rnd() < pSwitch) {
-        const r = rnd(), tgt = r < 0.55 ? 2 : r < 0.88 ? 0 : r < 0.94 ? 1 : 3;
-        if (tgt === seg) continue;
-        const a = starts[tgt] + m, b = starts[tgt + 1] - m; target = a + rnd() * Math.max(0, b - a);
-      } else {
-        const dist = rr(rnd, 1.5, 6) * this.bodyLen * (horizontal ? 1.8 : 0.7);
-        const way: 1 | -1 = rnd() < 0.5 ? 1 : -1;
-        target = clamp(s + way * dist, lo, hi); if (Math.abs(target - s) < this.bodyLen * 0.4) target = clamp(s - way * dist, lo, hi);
-        force = target > s ? 1 : -1;
-      }
-      if (this.goTo(target, env, null, force)) return;
+    const fr = env.frame!, rnd = env.rnd, P = perim(fr), s = wrap(this.surf!.s, P);
+    for (let k = 0; k < 6; k++) {
+      const way: 1 | -1 = (k === 0 && rnd() > 0.07) || (k > 0 && k % 2 === 0) ? this.dir : (-this.dir as 1 | -1);
+      const target = s + way * rr(rnd, 0.35, 1.1) * Math.max(fr.w, fr.h);
+      if (this.goTo(target, env, null, way)) return;
     }
     this.start('idle', 0.4);
   }
@@ -362,7 +351,7 @@ export class Creature {
       if (!clear(d, len)) continue;
       this.goalS = target; this.pendingEdge = edge;
       const hurry = env.food?.landed ? 1.5 : 1;
-      if (d !== this.dir && len > 3) { this.stat.turns++; this.start('turn', env.edgeOnly ? 1.1 : 1.6, { then: 'walk' }); this.data.flipped = false; }
+      if (d !== this.dir && len > 3) { this.stat.turns++; this.start('turn', env.edgeOnly ? 2.4 : 1.8, { then: 'walk' }); this.data.flipped = false; }
       else { this.newGait(env.rnd); this.start('walk', 120, { top: rr(env.rnd, this.sp.speed[0], this.sp.speed[1]) * this.scale * hurry * this.gaitF }); }
       return true;
     }
@@ -429,10 +418,13 @@ export class Creature {
     const pts: PathPt[] = [];
     for (let d = this.bodyLen + 4; d >= 0; d -= 2) pts.push(this.sample(d));
     const nh = pts[0];
-    const p = nh.pid >= 0 ? this.surf && this.surf.p.id === nh.pid ? this.surf.p : null : null;
+    const p = this.surf?.p.kind === 'frame' ? null : nh.pid >= 0 ? this.surf && this.surf.p.id === nh.pid ? this.surf.p : null : null;   // on the window edges the exact perimeter geometry is used
     if (!p) {
       // tail is not on this surface (just arrived): turn in place while curled up, re-laying the body behind
+      // (head goes to where the tail is, so turning round never moves the body)
       if (!this.surf) return false;
+      const Pm = perim(this.surf.p);
+      this.surf = { p: this.surf.p, s: wrap(this.surf.s - this.dir * this.bodyLen * 0.93, Pm) };
       this.dir = (-this.dir) as 1 | -1; this.retrail(); return true;
     }
     const nb = pts[Math.min(12, pts.length - 1)];
@@ -506,11 +498,21 @@ export class Creature {
         break;
       }
       case 'turn': {
+        // a caterpillar turns by gathering itself up, swinging the head back over its own body and unfolding the other way: nothing jumps
         this.speed *= 0.85;
-        const f = this.actT / this.actDur;
-        this.curlT = f < 0.5 ? 0.75 : 0; this.headLiftT = 0.35;
-        if (f >= 0.5 && !this.data.flipped) { this.data.flipped = true; if (!this.flip()) { this.goalS = null; this.pendingEdge = null; this.stat.blockedTurns++; } this.curl = Math.max(this.curl, 0.75); }
+        const f = this.actT / this.actDur, KMAX = 0.72;
+        const sm = (x: number) => x * x * (3 - 2 * x);
+        this.headLiftT = 0.2; this.curlT = 0;
+        if (f < 0.3) { this.turnK = KMAX * sm(f / 0.3); this.turnM = 0; }
+        else if (f < 0.7) { this.turnK = KMAX; this.turnM = sm((f - 0.3) / 0.4); }
+        else { this.turnK = KMAX * (1 - sm((f - 0.7) / 0.3)); this.turnM = 1; }
+        if (f >= 0.7 && !this.data.flipped) {
+          this.data.flipped = true; this.turnM = 0;
+          if (!this.flip()) { this.goalS = null; this.pendingEdge = null; this.stat.blockedTurns++; }
+        }
+        if (this.data.flipped) this.turnM = 0;
         if (f >= 1) {
+          this.turnK = 0; this.turnM = 0;
           if (this.goalS !== null) { this.newGait(rnd); this.start('walk', 120, { top: rr(rnd, this.sp.speed[0], this.sp.speed[1]) * this.scale * this.gaitF }); }
           else this.start('idle', 2);
         }

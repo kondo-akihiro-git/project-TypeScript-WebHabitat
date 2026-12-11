@@ -18,6 +18,17 @@ export function layout(c: Creature): Seg[] {
     const off = r + lift - pen * r * 2.7;
     segs.push({ x: p.x + p.nx * off + c.sm.x, y: p.y + p.ny * off + c.sm.y, nx: p.nx, ny: p.ny, tx: 0, ty: 0, r, lift, pen, gx: p.x + c.sm.x, gy: p.y + c.sm.y });
   }
+  // turning round: gather up toward the middle while the two ends swap places over the top (continuous, no jump)
+  if (c.turnK > 0) {
+    let mx = 0, my = 0; for (const g of segs) { mx += g.x; my += g.y; } mx /= N; my /= N;
+    const src = segs.map(g => ({ x: g.x, y: g.y })), m = c.turnM, k = c.turnK, arch = Math.sin(Math.PI * m);
+    for (let i = 0; i < N; i++) {
+      const a = src[i], b = src[N - 1 - i], g = segs[i];
+      const x = mx + (1 - k) * ((1 - m) * (a.x - mx) + m * (b.x - mx)), y = my + (1 - k) * ((1 - m) * (a.y - my) + m * (b.y - my));
+      const rise = arch * g.r * 2.2 * Math.sin(Math.PI * (i + 0.5) / N);
+      g.x = x + g.nx * rise; g.y = y + g.ny * rise;
+    }
+  }
   // a caterpillar is one connected body: neighbouring rings always overlap, whatever the path did (sharp corners, re-aimed bridges, resizes)
   for (let i = 1; i < N; i++) {
     const a = segs[i - 1], b = segs[i], d = Math.hypot(b.x - a.x, b.y - a.y), max = 0.85 * (a.r + b.r);
