@@ -1,64 +1,75 @@
 name: ci
+# GitHub Actions の無料枠(月2000分・アカウント全体で共有・超えたら停止)を使い切らないための作り:
+#  - 必須の検証は「1つのジョブ」にまとめる(ジョブごとの準備時間を1回にする)
+#  - 同じブランチに続けて push したら、前の実行を取り消す
+#  - 文書・サイト・ストア文だけの変更では回さない
+#  - main への反映後は、PR で通した検証を繰り返さず、単体テストだけ
+#  - 実在サイトの検証は週1回と手動だけ
 on:
-  push: { branches: [main] }
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**', 'site/**', 'store/**']
   pull_request:
+    paths-ignore: ['**.md', 'docs/**', 'site/**', 'store/**']
   workflow_dispatch:
   schedule: [{ cron: '0 18 * * 0' }]   # 毎週月曜 03:00(日本時間)に実在サイトの検証も回す
 permissions: { contents: read }
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  unit:
+  # PR の必須検証: 単体テスト → 固定ページ(tests/fixtures)で chromium / mobile / webkit-iphone を順に確認
+  check:
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 20, cache: npm }
       - run: npm ci
       - run: npm test
-      - run: npm run zip
-      - uses: actions/upload-artifact@v4
-        with: { name: web-habitat-zip, path: release/web-habitat.zip }
-
-  # 必須の画面検証: リポジトリ内の固定ページ(tests/fixtures)を使うので毎回同じ結果になる。環境ごとに並列で実行
-  e2e:
-    runs-on: ubuntu-latest
-    needs: unit
-    strategy:
-      fail-fast: false
-      matrix:
-        env: [chromium, mobile, webkit-iphone]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 20, cache: npm }
-      - run: npm ci
       - name: ブラウザのキャッシュ
         id: pw
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: pw-${{ runner.os }}-${{ matrix.env }}-${{ hashFiles('package-lock.json') }}
+          key: pw-${{ runner.os }}-all-${{ hashFiles('package-lock.json') }}
       - name: ブラウザの取得(キャッシュがないときだけ)
         if: steps.pw.outputs.cache-hit != 'true'
-        run: npx playwright-core install --with-deps ${{ matrix.env == 'webkit-iphone' && 'webkit' || 'chromium' }}
+        run: npx playwright-core install --with-deps chromium webkit
       - name: ブラウザの動作に必要なOS部品
         if: steps.pw.outputs.cache-hit == 'true'
-        run: npx playwright-core install-deps ${{ matrix.env == 'webkit-iphone' && 'webkit' || 'chromium' }}
+        run: npx playwright-core install-deps chromium webkit
       - run: node scripts/build.mjs
-      - run: RETRY=0 SITES=tests/sites-fixtures.txt node scripts/e2e500.mjs ${{ matrix.env }} 1
+      - run: RETRY=0 SITES=tests/sites-fixtures.txt node scripts/e2e500.mjs chromium 1
+      - run: RETRY=0 SITES=tests/sites-fixtures.txt node scripts/e2e500.mjs mobile 1
+      - run: RETRY=0 SITES=tests/sites-fixtures.txt node scripts/e2e500.mjs webkit-iphone 1
       - name: 結果のまとめ(1つでも失敗ならジョブを失敗にする)
-        run: node scripts/report.mjs --strict tests/results/${{ matrix.env }}.jsonl
+        run: node scripts/report.mjs --strict tests/results/chromium.jsonl tests/results/mobile.jsonl tests/results/webkit-iphone.jsonl
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: failure()
         with:
-          name: e2e-results-${{ matrix.env }}
+          name: e2e-results
           path: tests/results
 
-  # 参考情報: 実在サイト(Wikipedia・GitHub など)。サイト側の表示が毎回変わるため、失敗してもCI全体は失敗にしない
-  live-sites:
+  # main への反映後: PR で通した検証は繰り返さず、単体テストだけ
+  unit:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    needs: unit
-    # PRでは実行しない(時間がかかり、結果も毎回変わるため)。main への反映・週1回・手動のときだけ
-    if: github.event_name != 'pull_request'
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - run: npm test
+
+  # 参考情報: 実在サイト(Wikipedia・GitHub など)。サイト側の表示が毎回変わるため、失敗してもCI全体は失敗にしない。週1回と手動だけ
+  live-sites:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
