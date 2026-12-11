@@ -40,6 +40,7 @@ export class Creature {
   act: Act = 'wait'; actT = 0; actDur = 1; prev: Act = 'wait'; data: any = {};
   goalS: number | null = null; pendingEdge: Edge | null = null; plan: Edge[] | null = null; lastPid = -1;
   t = 0; alpha = 0; offscreen = 0; stuck = 0; lastStartled = -99;
+  lastShow = -99; lastShowKind = '';
   turnK = 0; turnM = 0;   // turning round: body gathers up (K), its ends swap places over the top (M), then it unfolds
   curl = 0; curlT = 0; stretch = 0; stretchT = 0; headLift = 0; headLiftT = 0;
   eye = 1; eyeT = 1; blinkIn = 3; blinkT = 0; eyeOpen = 1; breath = 0; squash = 0; eating = 0;
@@ -298,9 +299,16 @@ export class Creature {
   /** Edge-only life: keep going the way it is heading, round the corners, up the walls and along the ceiling; only now and then turn round (the way a caterpillar does). */
   private chooseEdge(env: Env) {
     const fr = env.frame!, rnd = env.rnd, P = perim(fr), s = wrap(this.surf!.s, P);
+    // every so often it does something you can read at a glance instead of just walking (never the same one twice running)
+    if (this.t - this.lastShow > 3 && rnd() < 0.85) {
+      const kinds = ['rear', 'lookaround', 'ball', 'sway', 'inch', 'sniff', 'bounce', 'stretch', 'wiggle', 'nod'].filter(x => x !== this.lastShowKind);
+      const kind = kinds[Math.floor(rnd() * kinds.length)];
+      this.lastShow = this.t; this.lastShowKind = kind; this.goalS = null; this.pendingEdge = null; this.plan = null;
+      this.start('greet', rr(rnd, 1.8, 2.8), { kind }); return;
+    }
     for (let k = 0; k < 6; k++) {
       const way: 1 | -1 = (k === 0 && rnd() > 0.07) || (k > 0 && k % 2 === 0) ? this.dir : (-this.dir as 1 | -1);
-      const target = s + way * rr(rnd, 0.35, 1.1) * Math.max(fr.w, fr.h);
+      const target = s + way * rr(rnd, 0.15, 0.6) * Math.max(fr.w, fr.h);
       if (this.goTo(target, env, null, way)) return;
     }
     this.start('idle', 0.4);
@@ -359,7 +367,8 @@ export class Creature {
   }
 
   /** Each walk has its own pace and wriggle: some are brisk and shallow, some slow and deep. */
-  private newGait(rnd: () => number) { this.gaitF = rr(rnd, 0.65, 1.4); this.gaitA = rr(rnd, 0.6, 1.5); }
+  /** now and then an exaggerated, easy-to-read inching gait */
+  private newGait(rnd: () => number) { this.gaitF = rr(rnd, 0.55, 1.5); this.gaitA = rnd() < 0.25 ? rr(rnd, 1.8, 2.4) : rr(rnd, 0.6, 1.5); }
 
   allowed(p: Platform, s: number, env: Env) {
     const q = perimPoint(p, s, this.R);
@@ -556,6 +565,13 @@ export class Creature {
         else if (k === 'bounce') { if (this.squash < 0.05 && f < 0.8) this.squash = 1.2; this.headLiftT = 0.9 * Math.abs(Math.sin(this.actT * 6)); }
         else if (k === 'curl') { this.curlT = f < 0.55 ? 0.8 : 0; this.headLiftT = 0.8; }
         else if (k === 'wiggle') this.headLiftT = 0.9 + 0.6 * Math.sin(this.actT * 8);
+        // self-initiated shows: big, easy to read
+        else if (k === 'rear') { this.headLiftT = f < 0.2 ? 0.8 : 2.0; this.stretchT = f > 0.2 && f < 0.85 ? 0.12 : 0; this.lookT = { x: 0.5 * Math.sin(this.actT * 1.6), y: -0.5 }; this.lookIn = 1; }
+        else if (k === 'lookaround') { this.headLiftT = 1.2; this.lookT = { x: Math.sin(this.actT * 2.4) * 1.2, y: -0.2 }; this.lookIn = 1; }
+        else if (k === 'ball') { this.curlT = f < 0.7 ? 1.0 : 0; this.headLiftT = f < 0.7 ? 0.2 : 0.9; this.squash = Math.max(this.squash, f < 0.15 ? 0.5 : 0); }
+        else if (k === 'sway') { this.headLiftT = 1.5 + 0.5 * Math.sin(this.actT * 4); this.lookT = { x: Math.sin(this.actT * 4), y: -0.3 }; this.lookIn = 1; }
+        else if (k === 'inch') { const ph = Math.sin(this.actT * 6); this.stretchT = ph > 0 ? 0.4 : 0; this.curlT = ph > 0 ? 0 : 0.55; this.headLiftT = ph > 0 ? 0.9 : 0.1; }
+        else if (k === 'sniff') { const ph = Math.sin(this.actT * 9); this.headLiftT = ph > 0.2 ? 1.4 : 0.05; this.lookT = { x: 0.6, y: 0.4 }; this.lookIn = 1; }
         if (this.actT >= this.actDur) this.choose(env);
         break;
       }
@@ -670,9 +686,9 @@ export class Creature {
     const h = this.head;
     this.lookT = { x: clamp((px - h.x) / 160, -1, 1), y: clamp((py - h.y) / 160, -1, 1) }; this.lookIn = 2.5;
     if (!near) return;     // far away: just a glance
-    const kinds = ['nod', 'wave', 'stretch', 'bounce', 'curl', 'wiggle'];
+    const kinds = ['nod', 'wave', 'stretch', 'bounce', 'curl', 'wiggle', 'sway', 'rear', 'inch'];
     const prevKind = this.data?.kind; let k = kinds[Math.floor(rnd() * kinds.length)]; if (k === prevKind) k = kinds[(kinds.indexOf(k) + 1) % kinds.length];
-    this.goalS = null; this.pendingEdge = null; this.plan = null;
+    this.goalS = null; this.pendingEdge = null; this.plan = null; this.lastShow = this.t; this.lastShowKind = k;
     this.start('greet', rr(rnd, 1.8, 2.8), { kind: k });
   }
 
