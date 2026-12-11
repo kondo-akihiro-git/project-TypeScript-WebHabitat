@@ -50,7 +50,7 @@
 <kbd><img width="300" alt="iPhone Safari" src="docs/images/verify/ios-safari-wikipedia.png" /></kbd>
 </br></br>
 
-- `設定画面` : 表示する場所・生き物・大きさ・色・文字との前後、えさ、有料版の購入
+- `設定画面` : 表示のオン・オフ・生き物・大きさ・色、えさ、有料版の購入
 
 <kbd><img width="300" alt="設定画面" src="docs/images/popup.png" /></kbd>
 </br></br>

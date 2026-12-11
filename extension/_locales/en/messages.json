@@ -1,0 +1,125 @@
+{
+ "extName": {
+  "message": "A Caterpillar Living on Your Page"
+ },
+ "extDesc": {
+  "message": "A tiny caterpillar lives quietly in a corner of your browser. It never collects or sends page content."
+ },
+ "cmdFeed": {
+  "message": "Feed the caterpillar"
+ },
+ "menuFeed": {
+  "message": "Put food here (caterpillar)"
+ },
+ "subtitle": {
+  "message": "A tiny caterpillar lives quietly in a corner of your browser"
+ },
+ "planFree": {
+  "message": "Free"
+ },
+ "planPaid": {
+  "message": "Paid"
+ },
+ "show": {
+  "message": "Show caterpillar"
+ },
+ "species": {
+  "message": "Creature"
+ },
+ "size": {
+  "message": "Size"
+ },
+ "sizeS": {
+  "message": "Small"
+ },
+ "sizeM": {
+  "message": "Medium"
+ },
+ "sizeL": {
+  "message": "Large"
+ },
+ "color": {
+  "message": "Color"
+ },
+ "paidTag": {
+  "message": "Paid"
+ },
+ "tryBtn": {
+  "message": "Try it"
+ },
+ "feedBtn": {
+  "message": "Feed it"
+ },
+ "hint": {
+  "message": "You can also feed it with right-click \"Put food here\" or Alt+Shift+F."
+ },
+ "permDenied": {
+  "message": "Permission is needed to show it on all sites."
+ },
+ "licHeading": {
+  "message": "Already purchased?"
+ },
+ "licDesc": {
+  "message": "Enter the license key emailed to you after purchase to unlock the paid features. You can also use it in other browsers (up to 5)."
+ },
+ "licPaidNow": {
+  "message": "You have the paid version"
+ },
+ "buy": {
+  "message": "Get the paid version for ¥480 (one-time)"
+ },
+ "act": {
+  "message": "Verify key"
+ },
+ "checking": {
+  "message": "Checking…"
+ },
+ "licOk": {
+  "message": "Verified. Paid features are unlocked."
+ },
+ "buyFail": {
+  "message": "Could not open the purchase page. Please try again later."
+ },
+ "errFormat": {
+  "message": "The key format is not valid."
+ },
+ "errNetwork": {
+  "message": "Could not connect."
+ },
+ "errInvalid": {
+  "message": "This key is not valid."
+ },
+ "errLimit": {
+  "message": "The limit of verified devices has been reached."
+ },
+ "errSignature": {
+  "message": "Could not verify the response."
+ },
+ "errGeneric": {
+  "message": "Verification failed."
+ },
+ "support": {
+  "message": "Support & privacy"
+ },
+ "foodWarn": {
+  "message": "Too much food! (up to 5 at a time)"
+ },
+ "sp_caterpillar": {
+  "message": "Caterpillar"
+ },
+ "pal_matcha": {
+  "message": "Matcha"
+ },
+ "pal_lemon": {
+  "message": "Lemon"
+ },
+ "pal_sakura": {
+  "message": "Sakura"
+ },
+ "pal_sora": {
+  "message": "Sky"
+ },
+ "pal_fuji": {
+  "message": "Wisteria"
+ }
+}

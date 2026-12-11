@@ -22,7 +22,7 @@ Web Habitat — ページに住む いもむし
 ## プライバシー（データ利用の申告）
 - 収集するデータ: なし（ページの文字・入力・閲覧履歴を収集・送信しません）
 - 通信先: ライセンス確認APIのみ（ライセンスキーのハッシュと端末ごとのランダムID）
-- 権限の理由: storage=設定保存 / activeTab・scripting=押したタブでいもむしを表示 / optional host permissions=ユーザーが選んだサイトで常に表示 / contextMenus=えさの右クリックメニュー / alarms=ライセンスの定期確認
+- 権限の理由: storage=設定保存 / activeTab・scripting=押したタブでいもむしを表示 / optional host permissions=スイッチをオンにしたとき、すべてのサイトでいもむしを表示 / contextMenus=えさの右クリックメニュー / alarms=ライセンスの定期確認
 
 ## 素材
 - スクリーンショット 1280x800（store/shots/）

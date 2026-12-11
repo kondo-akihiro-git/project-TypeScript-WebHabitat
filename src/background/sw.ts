@@ -12,16 +12,21 @@ async function ownerUnlock() {
   if (!entitlement?.valid) await activate(__OWNER_KEY__);
 }
 
+// One switch: on = the content script runs on every site (needs the <all_urls> host permission, granted from the popup).
+// Settings saved by earlier versions (all / sites / disabledHosts) are ignored; the stored object is rewritten without them.
 async function sync() {
   const { settings } = await chrome.storage.local.get('settings');
   const s: Settings = { ...DEFAULT_SETTINGS, ...(settings || {}) };
-  const matches = s.all ? ['<all_urls>'] : s.sites;
   const have = await chrome.scripting.getRegisteredContentScripts({ ids: [SCRIPT_ID] }).catch(() => []);
   if (have.length) await chrome.scripting.unregisterContentScripts({ ids: [SCRIPT_ID] });
-  if (!s.enabled || !matches.length) return;
-  const granted: string[] = [];
-  for (const m of matches) if (await chrome.permissions.contains({ origins: [m] })) granted.push(m);
-  if (granted.length) await chrome.scripting.registerContentScripts([{ id: SCRIPT_ID, js: ['dist/content.js'], matches: granted, runAt: 'document_idle', persistAcrossSessions: true }]);
+  if (!s.enabled || !(await chrome.permissions.contains({ origins: ['<all_urls>'] }))) return;
+  await chrome.scripting.registerContentScripts([{ id: SCRIPT_ID, js: ['dist/content.js'], matches: ['<all_urls>'], runAt: 'document_idle', persistAcrossSessions: true }]);
+}
+async function migrate() {
+  const { settings } = await chrome.storage.local.get('settings');
+  if (settings && ('all' in settings || 'sites' in settings || 'disabledHosts' in settings)) {
+    const { all, sites, disabledHosts, ...rest } = settings; await chrome.storage.local.set({ settings: rest });
+  }
 }
 
 async function feed(tabId: number | undefined, atCursor: boolean) {
@@ -35,14 +40,15 @@ async function feed(tabId: number | undefined, atCursor: boolean) {
 
 chrome.runtime.onInstalled.addListener(async d => {
   if (d.reason === 'install') { await chrome.storage.local.set({ settings: DEFAULT_SETTINGS }); }
-  chrome.contextMenus.create({ id: 'wh-feed', title: 'ここにえさを置く（いもむし）', contexts: ['page', 'image', 'link', 'selection'] });
+  await migrate();
+  chrome.contextMenus.create({ id: 'wh-feed', title: chrome.i18n.getMessage('menuFeed'), contexts: ['page', 'image', 'link', 'selection'] });
   chrome.alarms.create('license', { periodInMinutes: 12 * 60 });
   sync(); ownerUnlock();
 });
 chrome.contextMenus.onClicked.addListener((info, tab) => { if (info.menuItemId === 'wh-feed') feed(tab?.id, true); });
 chrome.commands.onCommand.addListener(async (cmd, tab) => { if (cmd === 'feed') feed(tab?.id, false); });
 chrome.runtime.onMessage.addListener((m, _s, reply) => { if (m?.type === 'wh-feed-active') chrome.tabs.query({ active: true, currentWindow: true }).then(([t]) => feed(t?.id, false)); reply?.(true); });
-chrome.runtime.onStartup.addListener(() => { sync(); refresh(); ownerUnlock(); });
+chrome.runtime.onStartup.addListener(async () => { await migrate(); sync(); refresh(); ownerUnlock(); });
 chrome.storage.onChanged.addListener((c, a) => { if (a === 'local' && c.settings) sync(); });
 chrome.permissions.onAdded.addListener(sync); chrome.permissions.onRemoved.addListener(sync);
 chrome.alarms.onAlarm.addListener(a => { if (a.name === 'license') refresh(); });

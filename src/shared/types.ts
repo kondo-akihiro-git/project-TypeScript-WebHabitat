@@ -12,10 +12,7 @@ export interface Pt { x: number; y: number; nx: number; ny: number }
 export type Size = 's' | 'm' | 'l';
 export type TextLayer = 'front' | 'behind';
 export interface Settings {
-  enabled: boolean;
-  all: boolean;
-  sites: string[];
-  disabledHosts: string[];
+  enabled: boolean;   // the one on/off switch: on = every site (needs the <all_urls> host permission, asked when the switch is turned on)
   species: string;
   palette: string;
   size: Size;
@@ -23,7 +20,7 @@ export interface Settings {
   seenIntro: boolean;
 }
 export const DEFAULT_SETTINGS: Settings = {
-  enabled: true, all: false, sites: [], disabledHosts: [], species: 'caterpillar', palette: 'matcha', size: 'm', textLayer: 'front', seenIntro: false,
+  enabled: true, species: 'caterpillar', palette: 'matcha', size: 'm', textLayer: 'front', seenIntro: false,
 };
 export const SIZE_SCALE: Record<Size, number> = { s: 0.75, m: 1, l: 1.35 };
 

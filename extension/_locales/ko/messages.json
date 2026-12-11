@@ -1,0 +1,125 @@
+{
+ "extName": {
+  "message": "페이지 위에서 사는 애벌레"
+ },
+ "extDesc": {
+  "message": "브라우저 한쪽 구석에서 작은 애벌레가 느긋하게 살아요. 페이지 내용은 수집하지도 전송하지도 않습니다."
+ },
+ "cmdFeed": {
+  "message": "애벌레에게 먹이 주기"
+ },
+ "menuFeed": {
+  "message": "여기에 먹이 놓기 (애벌레)"
+ },
+ "subtitle": {
+  "message": "브라우저 한쪽 구석에서 작은 애벌레가 느긋하게 살아요"
+ },
+ "planFree": {
+  "message": "무료"
+ },
+ "planPaid": {
+  "message": "유료"
+ },
+ "show": {
+  "message": "애벌레 표시"
+ },
+ "species": {
+  "message": "생물"
+ },
+ "size": {
+  "message": "크기"
+ },
+ "sizeS": {
+  "message": "작게"
+ },
+ "sizeM": {
+  "message": "보통"
+ },
+ "sizeL": {
+  "message": "크게"
+ },
+ "color": {
+  "message": "색"
+ },
+ "paidTag": {
+  "message": "유료"
+ },
+ "tryBtn": {
+  "message": "체험해 보기"
+ },
+ "feedBtn": {
+  "message": "먹이 주기"
+ },
+ "hint": {
+  "message": "마우스 오른쪽 클릭 \"여기에 먹이 놓기\" 또는 Alt+Shift+F로도 먹이를 줄 수 있어요."
+ },
+ "permDenied": {
+  "message": "모든 사이트에 표시하려면 권한이 필요합니다."
+ },
+ "licHeading": {
+  "message": "구매하신 분은 여기에"
+ },
+ "licDesc": {
+  "message": "구매 후 이메일로 받은 라이선스 키를 입력하면 유료 기능을 쓸 수 있어요. 다른 브라우저에도 입력할 수 있습니다(최대 5대)."
+ },
+ "licPaidNow": {
+  "message": "유료 버전입니다"
+ },
+ "buy": {
+  "message": "480엔으로 유료 버전 사용하기 (일회성 구매)"
+ },
+ "act": {
+  "message": "키 인증"
+ },
+ "checking": {
+  "message": "확인 중…"
+ },
+ "licOk": {
+  "message": "인증되었습니다. 유료 기능을 사용할 수 있어요."
+ },
+ "buyFail": {
+  "message": "구매 페이지를 열 수 없습니다. 잠시 후 다시 시도해 주세요."
+ },
+ "errFormat": {
+  "message": "키 형식이 올바르지 않습니다."
+ },
+ "errNetwork": {
+  "message": "연결할 수 없습니다."
+ },
+ "errInvalid": {
+  "message": "유효하지 않은 키입니다."
+ },
+ "errLimit": {
+  "message": "인증 가능한 기기 수를 초과했습니다."
+ },
+ "errSignature": {
+  "message": "응답을 검증할 수 없습니다."
+ },
+ "errGeneric": {
+  "message": "인증에 실패했습니다."
+ },
+ "support": {
+  "message": "지원 및 개인정보"
+ },
+ "foodWarn": {
+  "message": "먹이를 너무 많이 줬어요! (동시에 5개까지)"
+ },
+ "sp_caterpillar": {
+  "message": "애벌레"
+ },
+ "pal_matcha": {
+  "message": "말차"
+ },
+ "pal_lemon": {
+  "message": "레몬"
+ },
+ "pal_sakura": {
+  "message": "벚꽃"
+ },
+ "pal_sora": {
+  "message": "하늘"
+ },
+ "pal_fuji": {
+  "message": "등꽃"
+ }
+}
