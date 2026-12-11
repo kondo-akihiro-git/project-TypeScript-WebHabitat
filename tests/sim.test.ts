@@ -159,13 +159,14 @@ test('edge-only life: always moving, mostly sideways, never hidden, never off th
   e.frame = { id: -7, kind: 'frame', solid: false, backOK: false, el: null, x: R, y: R, w: 900 - 2 * R, h: 900 - 2 * R }; e.byId.set(-7, e.frame);
   e.avoid = [{ x: 300, y: 860, w: 120, h: 40 }];   // something to keep clear of on the floor
   const c = new Creature(CATERPILLAR, 1, 1, seeded(21)); c.start('wait', 0.3);
-  let vis = 0, still = 0, stillMax = 0, dx = 0, dy = 0, hid = 0, off = 0, back = 0, ph: { x: number; y: number } | null = null, minAlpha = 1, maxJump = 0; const turns0 = c.stat.turns; let turns = 0; let pb: { x: number; y: number }[] | null = null; const seq: string[] = []; let lastSig = '';
+  let vis = 0, still = 0, stillMax = 0, dx = 0, dy = 0, hid = 0, off = 0, back = 0, ph: { x: number; y: number } | null = null, minAlpha = 1, maxJump = 0; const turns0 = c.stat.turns; let turns = 0; let walkF = 0, slowF = 0; let pb: { x: number; y: number }[] | null = null; const seq: string[] = []; let lastSig = '';
   for (let i = 0; i < 30 * 60 * 20; i++) {
     c.update(1 / 30, e);
     { const sig = c.act === 'greet' ? 'greet:' + c.data.kind : c.act === 'walk' ? 'walk' : ''; if (sig && sig !== lastSig) { seq.push(sig); lastSig = sig; } else if (!sig && c.act !== 'turn') lastSig = ''; }
     if (c.alpha < 0.5) { pb = null; ph = null; continue; } vis++;
     if (i > 30 * 3) minAlpha = Math.min(minAlpha, c.alpha);
     if (c.surf?.p.kind !== 'frame') off++;
+    if (c.act === 'walk') { walkF++; if (c.gaitF < 0.9) slowF++; }
     if (c.u > 0.01) hid++;
     if (ph) {
       const mx = c.head.x - ph.x, my = c.head.y - ph.y, d = Math.hypot(mx, my);
@@ -186,6 +187,7 @@ test('edge-only life: always moving, mostly sideways, never hidden, never off th
   assert.ok(turns / 20 < 1.2, 'turns too often ' + turns);
   assert.ok(maxJump < 12, 'jumped ' + maxJump);
   assert.ok(minAlpha > 0.99, 'faded');
+  assert.ok(slowF / walkF > 0.7 && slowF / walkF < 0.92, 'about 8 in 10 walks should be slow: ' + slowF / walkF);
   // variety: many different shows, never the same one twice in a row, not one move dominating
   const shows = seq.filter(x => x.startsWith('greet:')), counts = new Map<string, number>(); for (const x of shows) counts.set(x, (counts.get(x) ?? 0) + 1);
   assert.ok(counts.size >= 7, 'too few kinds of moves: ' + [...counts.keys()]);

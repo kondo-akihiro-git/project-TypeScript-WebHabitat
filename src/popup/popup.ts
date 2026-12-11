@@ -18,7 +18,6 @@ const save = (s: Settings) => chrome.storage.local.set({ settings: s });
     const ent = (await chrome.storage.local.get('entitlement')).entitlement; const paid = !!ent?.valid;
     ($('enabled') as HTMLInputElement).checked = s.enabled;
     document.querySelectorAll<HTMLInputElement>('input[name=scope]').forEach(r => r.checked = r.value === (s.all ? 'all' : 'site'));
-    ($('hideHere') as HTMLInputElement).checked = !!url && s.disabledHosts.includes(url.hostname);
     sp.value = s.species;
     const pals = speciesById(s.species).palettes;
     $<HTMLSelectElement>('palette').innerHTML = pals.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
@@ -32,10 +31,6 @@ const save = (s: Settings) => chrome.storage.local.set({ settings: s });
   const bind = (id: keyof Settings) => { $(id as string).onchange = async e => { (s as any)[id] = (e.target as HTMLSelectElement).value; await save(s); }; };
   bind('size'); bind('palette'); bind('textLayer'); bind('species');
   $('enabled').onchange = async e => { s.enabled = (e.target as HTMLInputElement).checked; await save(s); };
-  $('hideHere').onchange = async e => {
-    if (!url) return; const on = (e.target as HTMLInputElement).checked;
-    s.disabledHosts = on ? [...new Set([...s.disabledHosts, url.hostname])] : s.disabledHosts.filter(h => h !== url!.hostname); await save(s);
-  };
   document.querySelectorAll<HTMLInputElement>('input[name=scope]').forEach(r => r.onchange = async () => {
     const v = r.value;
     if (v === 'all') s.all = await chrome.permissions.request({ origins: ['<all_urls>'] });

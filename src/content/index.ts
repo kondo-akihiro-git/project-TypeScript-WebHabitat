@@ -154,7 +154,10 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
   function stepFood(dt: number, e: Env) {
     if (!food) return;
     if (!food.landed) {
-      const py = food.y; food.vy = Math.min(260, food.vy + 500 * dt); food.y += food.vy * dt;
+      // a leaf: slow, swaying side to side and tilting with the sway, never straight down
+      const py = food.y; food.vy = Math.min(120, food.vy + 140 * dt); food.y += food.vy * dt;
+      food.ph = (food.ph ?? 0) + dt * 2.4; const vx = Math.cos(food.ph) * 70 + 8; food.x += vx * dt; food.rot = Math.cos(food.ph) * 0.9;
+      { const fr0 = e.frame; if (fr0) food.x = Math.min(fr0.x + fr0.w - 8, Math.max(fr0.x + 8, food.x)); }
       for (const p of e.plats) {
         if (py > p.y + 0.5 || food.y < p.y || food.x < p.x + 2 || food.x > p.x + p.w - 2) continue;
         food.y = p.y; food.landed = { p, s: food.x - p.x }; break;
@@ -168,7 +171,7 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
     const c = creatures[0];
     const x = clientX !== undefined && clientX >= 0 ? clientX + scrollX : (c && c.alpha > 0 ? c.head.x + (rnd() < 0.5 ? -1 : 1) * 60 : scrollX + innerWidth / 2);
     const y = clientY !== undefined && clientY >= 0 ? clientY + scrollY : scrollY + 10;
-    food = { x, y, vy: 0, landed: null, left: 1, born: performance.now(), id: ++foodSeq };
+    food = { x, y, vy: 0, landed: null, left: 1, born: performance.now(), id: ++foodSeq, ph: rnd() * 6.28, rot: 0 };
   }
 
   function startLoop() { if (running) return; running = true; last = performance.now(); raf = requestAnimationFrame(frame); }

@@ -58,7 +58,8 @@ function drawFood(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, si
   // a flat leaf; "left" (0..1) shrinks it as it is eaten (bites from the tip)
   if (left <= 0.02) return;
   const L = size * (0.35 + 0.65 * left), W = size * 0.42;
-  ctx.save(); ctx.translate(p.x, p.y - W * 0.5); ctx.rotate(-0.35);
+  const air = (p as { rot?: number }).rot;
+  ctx.save(); ctx.translate(p.x, p.y - W * 0.5); ctx.rotate(air !== undefined && !(p as { landed?: unknown }).landed ? air : -0.35);
   ctx.fillStyle = '#8fc46d'; ctx.strokeStyle = '#6a9e4c'; ctx.lineWidth = 1.1;
   ctx.beginPath(); ctx.moveTo(-L / 2, 0); ctx.quadraticCurveTo(0, -W, L / 2, 0); ctx.quadraticCurveTo(0, W, -L / 2, 0); ctx.fill(); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(-L / 2 - 2, 0); ctx.lineTo(L / 2 * 0.8, 0); ctx.stroke();

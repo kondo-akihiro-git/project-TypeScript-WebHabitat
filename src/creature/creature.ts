@@ -5,7 +5,7 @@ import { route, closest, type Graph, type Edge } from '../world/graph';
 import { sOf, contains } from '../world/geom';
 
 export interface PathPt extends Pt { l: number; pid: number; s: number }
-export interface Food { x: number; y: number; vy: number; landed: { p: Platform; s: number } | null; left: number; born: number; id: number }
+export interface Food { x: number; y: number; vy: number; landed: { p: Platform; s: number } | null; left: number; born: number; id: number; ph?: number; rot?: number }
 export interface Env {
   plats: Platform[]; byId: Map<number, Platform>; graph: Graph; avoid: Rect[];
   docW: number; docH: number; view: Rect;
@@ -369,7 +369,8 @@ export class Creature {
 
   /** Each walk has its own pace and wriggle: some are brisk and shallow, some slow and deep. */
   /** now and then an exaggerated, easy-to-read inching gait */
-  private newGait(rnd: () => number) { this.gaitF = rr(rnd, 0.55, 1.5); this.gaitA = rnd() < 0.25 ? rr(rnd, 1.8, 2.4) : rr(rnd, 0.6, 1.5); }
+  private newGait(rnd: () => number) { this.gaitF = rnd() < 0.8 ? rr(rnd, 0.5, 0.85) : rr(rnd, 1.2, 1.6);   // mostly slow; brisk only now and then
+     this.gaitA = rnd() < 0.25 ? rr(rnd, 1.8, 2.4) : rr(rnd, 0.6, 1.5); }
 
   allowed(p: Platform, s: number, env: Env) {
     const q = perimPoint(p, s, this.R);
