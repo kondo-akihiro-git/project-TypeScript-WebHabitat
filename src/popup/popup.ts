@@ -21,7 +21,7 @@ const save = (s: Settings) => chrome.storage.local.set({ settings: s });
     sp.value = s.species;
     const pals = speciesById(s.species).palettes;
     $<HTMLSelectElement>('palette').innerHTML = pals.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
-    ($('palette') as HTMLSelectElement).value = s.palette; ($('size') as HTMLSelectElement).value = s.size; ($('textLayer') as HTMLSelectElement).value = s.textLayer;
+    ($('palette') as HTMLSelectElement).value = s.palette; ($('size') as HTMLSelectElement).value = s.size;
     document.querySelectorAll<HTMLElement>('[data-paid]').forEach(e => e.style.display = paid ? 'none' : '');
     document.querySelectorAll<HTMLSelectElement>('[data-paid-input]').forEach(e => e.disabled = !paid);
     $('plan').textContent = paid ? '有料版' : '無料版'; $('plan').className = 'badge' + (paid ? '' : ' free');
@@ -29,7 +29,7 @@ const save = (s: Settings) => chrome.storage.local.set({ settings: s });
   };
   await render();
   const bind = (id: keyof Settings) => { $(id as string).onchange = async e => { (s as any)[id] = (e.target as HTMLSelectElement).value; await save(s); }; };
-  bind('size'); bind('palette'); bind('textLayer'); bind('species');
+  bind('size'); bind('palette'); bind('species');
   $('enabled').onchange = async e => { s.enabled = (e.target as HTMLInputElement).checked; await save(s); };
   document.querySelectorAll<HTMLInputElement>('input[name=scope]').forEach(r => r.onchange = async () => {
     const v = r.value;

@@ -11,6 +11,7 @@ export interface DrawState {
   ant: number[];                     // antenna angles
   walk: number; phase: number;       // gait amount, gait phase
   eating: number;                    // 0..1 mouth motion
+  wow?: number;                      // 0..1 surprised/delighted burst
 }
 
 /**

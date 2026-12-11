@@ -47,7 +47,17 @@ function draw(ctx: CanvasRenderingContext2D, segs: Seg[], st: DrawState, pal: Pa
   // eye: a single small dot, or a short line when closed
   const e = at(0.42 + st.look.x * 0.08, 0.12 - st.look.y * 0.06);
   ctx.fillStyle = pal.dark; ctx.strokeStyle = pal.dark;
-  if (st.eye > 0.35) { ctx.beginPath(); ctx.ellipse(e.x, e.y, 1.35 * scale, 1.35 * scale * (0.5 + st.eye * 0.5), 0, 0, 6.3); ctx.fill(); }
+  const wow = st.wow ?? 0;
+  if (wow > 0.05) {   // burst lines, like speed lines on a runner, but around the face
+    ctx.strokeStyle = pal.dark; ctx.lineWidth = 1.5 * scale; ctx.lineCap = 'round'; ctx.globalAlpha *= Math.min(1, wow * 1.6);
+    for (let k = 0; k < 4; k++) {
+      const a = -0.9 + k * 0.6, ca = Math.cos(a), sa = Math.sin(a);
+      const dx = h.tx * ca + h.nx * sa, dy = h.ty * ca + h.ny * sa, r0 = h.r * (1.35 + wow * 0.15), r1 = r0 + h.r * (0.5 + 0.2 * wow);
+      ctx.beginPath(); ctx.moveTo(h.x + dx * r0, h.y + dy * r0); ctx.lineTo(h.x + dx * r1, h.y + dy * r1); ctx.stroke();
+    }
+    ctx.globalAlpha /= Math.min(1, wow * 1.6);
+  }
+  if (st.eye > 0.35) { ctx.beginPath(); ctx.ellipse(e.x, e.y, (1.35 + wow * 0.7) * scale, (1.35 + wow * 0.7) * scale * (0.5 + st.eye * 0.5), 0, 0, 6.3); ctx.fill(); }
   else { ctx.lineWidth = 1.2 * scale; ctx.beginPath(); ctx.moveTo(e.x - h.tx * 1.4 * scale, e.y - h.ty * 1.4 * scale); ctx.lineTo(e.x + h.tx * 1.4 * scale, e.y + h.ty * 1.4 * scale); ctx.stroke(); }
   // mouth: tiny dot that moves while eating
   const m = at(0.86, -0.32 - st.eating * 0.12);

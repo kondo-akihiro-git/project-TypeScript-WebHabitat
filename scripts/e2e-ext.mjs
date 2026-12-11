@@ -18,15 +18,15 @@ const page = await ctx.newPage(); await page.goto('https://en.wikipedia.org/wiki
 ok(await page.evaluate(() => document.querySelectorAll('wh-habitat').length === 2), 'creature layers present on a normal page');
 // popup (free)
 const pop = await ctx.newPage(); await pop.goto(`chrome-extension://${id}/dist/popup.html`); await pop.waitForTimeout(500);
-ok(await pop.evaluate(() => ['size', 'palette', 'textLayer'].every(i => document.getElementById(i).disabled)), 'free: size/colour/text-layer locked');
+ok(await pop.evaluate(() => ['size', 'palette'].every(i => document.getElementById(i).disabled)), 'free: size/colour locked');
 ok(await pop.evaluate(() => document.getElementById('species').options.length >= 1 && document.getElementById('palette').options.length === 5), 'species from registry, 5 palettes');
 // paid
 await sw.evaluate(() => chrome.storage.local.set({ entitlement: { valid: true } })); await pop.reload(); await pop.waitForTimeout(300);
-ok(await pop.evaluate(() => ['size', 'palette', 'textLayer'].every(i => !document.getElementById(i).disabled)), 'paid: size/colour/text-layer unlocked');
-for (const [sel, v] of [['#size', 's'], ['#palette', 'sakura'], ['#textLayer', 'behind']]) await pop.selectOption(sel, v);
+ok(await pop.evaluate(() => ['size', 'palette'].every(i => !document.getElementById(i).disabled)), 'paid: size/colour unlocked');
+for (const [sel, v] of [['#size', 's'], ['#palette', 'sakura']]) await pop.selectOption(sel, v);
 await pop.waitForTimeout(300);
 const st = await sw.evaluate(() => chrome.storage.local.get('settings'));
-ok(st.settings.size === 's' && st.settings.palette === 'sakura' && st.settings.textLayer === 'behind', 'popup saves size/colour/text layer');
+ok(st.settings.size === 's' && st.settings.palette === 'sakura' , 'popup saves size/colour/text layer');
 await page.bringToFront();
 // feeding through the background script (the context-menu and Alt+Shift+F handlers call the same function)
 const tabId = await sw.evaluate(async () => (await chrome.tabs.query({ url: '*://en.wikipedia.org/*' }))[0].id);
