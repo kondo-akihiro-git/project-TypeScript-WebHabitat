@@ -4,7 +4,12 @@
 - `v*` タグを push すると、テスト済みの `web-habitat.zip` が GitHub Release に添付される(`.github/workflows/release.yml`)。
 - `CLOUDFLARE_API_TOKEN` が GitHub の Secrets に登録されていれば、ライセンス API(Worker `web-habitat-api`)も自動でデプロイされる。未登録の間はスキップ。
 
-## 持ち主の作業(アカウント・支払い・規約への同意が必要なため AI は行わない)
+## 完了済み(2026-12-11)
+- Chrome ウェブストア: v0.3.1 を審査提出済み(審査待ち)
+- Cloudflare(Worker・D1・Pages)・ライセンス鍵・Stripe 本番(制限付きキー・Webhook)・URL の差し替え
+
+## 残りの作業(アカウント・支払い・規約への同意が必要なため持ち主が行う)
+- 下の 2(Edge / Opera)と 7(Safari)。1・3〜6 は完了済み(手順は再構築の参考)
 1. **Chrome ウェブストア**: デベロッパー登録(登録料あり・金額は登録画面で確認)→ GitHub Release の zip を提出。掲載文は `store/listing.md`。有料機能は外部決済である旨を説明欄に書く。
 2. **Edge アドオン / Opera アドオン**: 各ストアに同じ zip を提出(Edge は Chrome 版がそのまま使える)。
 3. **Cloudflare**(割り勘と別アカウント推奨): `wrangler login` → `cd backend` → `wrangler d1 create web-habitat` → 出てきた database_id を `backend/wrangler.toml` に書く → `wrangler d1 execute web-habitat --remote --file=schema.sql` → API トークンを作り GitHub の Secrets に `CLOUDFLARE_API_TOKEN` として登録。

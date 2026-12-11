@@ -1,8 +1,8 @@
 # 引き継ぎ(AI エージェントは最初に読む)
 
-## 現状(2026-12-10)
+## 現状(2026-12-11 更新)
 - 拡張本体は動作する(Chrome 系・Safari(iPhone))。無料版/有料版(480円買い切り)の切り替え、ライセンス API(Cloudflare Worker)、紹介・規約ページまで実装済み。
-- **未公開**。ストア登録・決済・API 公開は持ち主のアカウントが必要([RELEASE.md](RELEASE.md))。
+- **Chrome ウェブストアに v0.3.1 を審査提出済み(審査待ち)**。Cloudflare(Worker `web-habitat-api`・D1・Pages)と Stripe 本番(制限付きキー・Webhook)は稼働中。残りは Safari(Apple Developer)と Edge/Opera のストア([RELEASE.md](RELEASE.md))。
 - 進捗は GitHub のイシューで管理: `gh issue list -R kondo-akihiro-git/project-TypeScript-WebHabitat --state all`
 
 ## イシュー一覧(作成時)
@@ -37,12 +37,21 @@
 
 - 2026-12-11: PR #6〜#15 をマージ(すべて AI レビュー承認+CI 成功)。CI が時々失敗した原因を2つ直した(画面外の時間を動きの速さで数えていた/画面の遠くから糸で降りていた)。PR #6 に書いた「裏のタブになるのが原因」は誤りだった。**v0.2.0 を GitHub Release に公開**(拡張の manifest が 0.2.0 のため。最初に付けた v0.1.0 は取り消した)。zip 内の URL は仮のままなので、購入はまだ動かない。
 
+- 2026-12-11(続き): Chrome ウェブストアに v0.3.1 を提出(掲載情報・画像・プライバシー・連絡先メール確認まで完了)。Stripe 本番を有効化し、本人確認・2段階認証(SMS)を完了。本番用の制限付きキー(Checkout Sessions 書き込みのみ)と Webhook(`web-habitat-live`)を作り Worker に登録。`/checkout/create` が本番の決済ページを返すこと、署名なしの Webhook が 400 になることを確認。Cartes Bancaires(フランス専用カード網)の一時停止は日本向け商品に無関係なので対応しない。
+
+## 作業のコツ(AI 向け)
+- Chrome ウェブストアのダッシュボードは拡張機能から操作できない。Chrome の「表示 > デベロッパー > Apple Events からの JavaScript を許可」をオンにし、AppleScript の `execute javascript` で操作する(結果はファイル経由で読む)
+- Stripe の本人確認メールのリンクは、依頼したタブを開いたまま**別のタブ**で開く(同じタブで開くと「本人確認できませんでした」になる)
+- アカウントは iCloud メモで確認する(ストア = kondo.eba、Stripe/Cloudflare = 2000akisan)。別プロファイルを使わない
+- 秘密鍵・署名シークレットは AI が入力せず、持ち主が `Command + V` で貼り付ける(画面に表示されない)
+
 ## 注意(つまずきやすい点)
 - `extension/dist/` はビルド結果をコミットしているため、ブランチを main に合わせるとき `content.js` が衝突する。`node scripts/build.mjs` でビルドし直して解決する
 - 画面検証の必須ジョブは1ページずつ(`... e2e500.mjs <環境> 1`)・再試行なし。実在サイトは参考(失敗してもCIは失敗にならない)
 - GitHub の API が一時的に 502 を返すことがある。`gh pr create` が失敗しても作成されている場合があるので `gh pr list` で確認する
 
 ## 次にやること
-1. 持ち主の作業([RELEASE.md](RELEASE.md)): Chrome ウェブストア登録・Stripe・Cloudflare(別アカウント推奨)・Apple Developer(iPhone 版)
-2. Yandex / Vivaldi / Arc / Dia の手動確認
-3. 約600サイトの一括検証を最新版でやり直す(`node scripts/e2e500.mjs chromium 4`)
+1. Chrome ウェブストアの審査結果を待つ(通過すれば自動公開)。差し戻しならメールの指摘に対応して再提出
+2. 持ち主の作業([RELEASE.md](RELEASE.md)): Apple Developer(iPhone 版)
+3. Yandex / Vivaldi / Arc / Dia の手動確認
+4. 約600サイトの一括検証を最新版でやり直す(`node scripts/e2e500.mjs chromium 4`)
