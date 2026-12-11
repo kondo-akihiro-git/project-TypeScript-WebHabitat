@@ -10,3 +10,4 @@ tests/results
 safari/
 .wrangler/
 release-store/
+release-owner/
