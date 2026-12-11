@@ -2,7 +2,7 @@ import { DEFAULT_SETTINGS, type Settings } from '../shared/types';
 import { activate, API_BASE } from '../licensing/license';
 import { SPECIES, speciesById } from '../species';
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const SITE = 'https://web-habitat.example'; // replaced at release time
+const SITE = 'https://web-habitat.pages.dev';
 
 const get = async (): Promise<Settings> => ({ ...DEFAULT_SETTINGS, ...((await chrome.storage.local.get('settings')).settings || {}) });
 const save = (s: Settings) => chrome.storage.local.set({ settings: s });

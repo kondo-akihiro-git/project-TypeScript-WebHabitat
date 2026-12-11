@@ -1,7 +1,7 @@
 // Client-side licensing. Payment data never touches the extension: it only holds a license key
 // and a server-signed (Ed25519) entitlement token that is re-verified with the embedded public key.
-export const API_BASE = 'https://api.web-habitat.example';          // TODO: set to the deployed Worker URL
-export const PUBLIC_KEY_B64 = 'REPLACE_WITH_ED25519_PUBLIC_KEY_RAW_BASE64'; // TODO: from `scripts/gen-keys.mjs`
+export const API_BASE = 'https://web-habitat-api.web-habitat.workers.dev';        
+export const PUBLIC_KEY_B64 = '+PoGgAqnLsOKaBhoo6FdoGy+o3KeBwRd/hAHiezpjzQ=';
 export const GRACE_MS = 14 * 24 * 3600 * 1000;                       // offline grace after expiry
 
 export interface Entitlement { valid: boolean; key?: string; exp?: number; token?: string; checkedAt?: number }
