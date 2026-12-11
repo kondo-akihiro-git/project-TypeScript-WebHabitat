@@ -10,7 +10,7 @@ const P = (id: number, x: number, y: number, w: number, h: number, kind: any = '
 function world(caps = PAID_CAPS): Env {
   const plats = [P(1, 40, 60, 500, 140), P(2, 40, 212, 500, 140), P(3, 40, 364, 500, 140), P(4, 70, 90, 300, 40, 'text', false), P(5, 600, 120, 200, 300, 'media'), P(6, 70, 600, 380, 120)];
   const avoid = [{ x: 90, y: 250, w: 200, h: 40 }];
-  return { plats, byId: new Map(plats.map(p => [p.id, p])), graph: buildGraph(plats, avoid, 33), avoid, docW: 900, docH: 900, view: { x: 0, y: 0, w: 900, h: 900 }, mouse: null, caps, weights: { hide: 1, sleep: 1, inspect: 1, walk: 1 }, claimed: new Set(), rnd: Math.random, textLayer: 'behind', food: null, resizing: false };
+  return { plats, byId: new Map(plats.map(p => [p.id, p])), graph: buildGraph(plats, avoid, 33), avoid, docW: 900, docH: 900, view: { x: 0, y: 0, w: 900, h: 900 }, mouse: null, caps, weights: { hide: 1, sleep: 1, inspect: 1, walk: 1 }, claimed: new Set(), rnd: seeded(7), textLayer: 'behind', food: null, resizing: false };
 }
 
 test('perimeter geometry: points lie on the boundary with outward normals; remap keeps relative place', () => {
@@ -32,8 +32,9 @@ test('graph: stacked cards are bridged, the floating card is reachable by a drop
   assert.ok([...e.graph.values()].flat().some(x => x.type === 'drop' && x.to.id === 6));
 });
 
+function seeded(a: number) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 for (const caps of [PAID_CAPS, FREE_CAPS]) test(`30 simulated minutes: always on real surfaces, never in avoid zones (${caps.paid ? 'paid' : 'free'})`, () => {
-  const e = world(caps); const c = new Creature(CATERPILLAR, 1, 1, Math.random);
+  const e = world(caps); const c = new Creature(CATERPILLAR, 1, 1, seeded(7));   // fixed seed: the check must not depend on luck
   assert.ok(c.descend(e));
   const acts = new Set<string>(); let crossed = 0;
   for (let i = 0; i < 30 * 60 * 30; i++) {
@@ -56,7 +57,7 @@ for (const caps of [PAID_CAPS, FREE_CAPS]) test(`30 simulated minutes: always on
 });
 
 test('food: the creature finds a way to the food and eats it', () => {
-  const e = world(); const c = new Creature(CATERPILLAR, 1, 1, Math.random); c.descend(e);
+  const e = world(); const c = new Creature(CATERPILLAR, 1, 1, seeded(7)); c.descend(e);
   for (let i = 0; i < 30 * 5; i++) c.update(1 / 30, e);
   e.food = { x: 300, y: 364, vy: 0, landed: { p: e.byId.get(3)!, s: 260 }, left: 1, born: 0, id: 1 };
   let ate = false;
@@ -65,7 +66,7 @@ test('food: the creature finds a way to the food and eats it', () => {
 });
 
 test('resize: the creature stays at the same relative place on its element', () => {
-  const e = world(); const c = new Creature(CATERPILLAR, 1, 1, Math.random);
+  const e = world(); const c = new Creature(CATERPILLAR, 1, 1, seeded(7));
   c.placeOn(e.byId.get(1)!, 250, 1); c.start('idle', 99);
   const prev = new Map([[1, { x: 40, y: 60, w: 500, h: 140 }]]);
   e.plats[0] = { ...e.plats[0], x: 20, y: 80, w: 250, h: 200 }; e.byId.set(1, e.plats[0]);
@@ -77,7 +78,7 @@ test('resize: the creature stays at the same relative place on its element', () 
 });
 
 test('turning right after a resize does not jump (trail keeps per-point positions)', () => {
-  const e = world(); const c = new Creature(CATERPILLAR, 1, 1, Math.random);
+  const e = world(); const c = new Creature(CATERPILLAR, 1, 1, seeded(7));
   c.placeOn(e.byId.get(1)!, 250, 1); c.start('idle', 0.01);
   const prev = new Map([[1, { x: 40, y: 60, w: 500, h: 140 }]]);
   e.plats[0] = { ...e.plats[0], w: 420 }; e.byId.set(1, e.plats[0]); c.rebind(e, prev);
@@ -94,7 +95,7 @@ test('behaviour quality: mostly crawling, few turn-backs, body never breaks apar
   // a text-heavy page: a column of paragraphs
   for (let k = 0; k < 6; k++) { const t = P(20 + k, 600, 450 + k * 70, 260, 50, 'text', false); e.plats.push(t); e.byId.set(t.id, t); }
   e.graph = buildGraph(e.plats, e.avoid, 33);
-  const c = new Creature(CATERPILLAR, 1, 1, Math.random); c.descend(e);
+  const c = new Creature(CATERPILLAR, 1, 1, seeded(7)); c.descend(e);
   let frames = 0, vis = 0, moving = 0, cover = 0, run = 0, runMax = 0, gaps = 0, onFrame = 0;
   for (let i = 0; i < 30 * 60 * 30; i++) {
     c.update(1 / 30, e); frames++;
