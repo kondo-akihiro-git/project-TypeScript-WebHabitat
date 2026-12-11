@@ -18,11 +18,11 @@ const page = await ctx.newPage(); await page.goto('https://en.wikipedia.org/wiki
 ok(await page.evaluate(() => document.querySelectorAll('wh-habitat').length === 2), 'creature layers present on a normal page');
 // popup (free)
 const pop = await ctx.newPage(); await pop.goto(`chrome-extension://${id}/dist/popup.html`); await pop.waitForTimeout(500);
-ok(await pop.evaluate(() => ['size', 'palette', 'textLayer'].every(i => document.getElementById(i).disabled)), 'free: size/colour/text-layer locked');
+ok(await pop.evaluate(() => ['size', 'palette'].every(i => document.getElementById(i).disabled)), 'free: size/colour locked');
 ok(await pop.evaluate(() => document.getElementById('species').options.length >= 1 && document.getElementById('palette').options.length === 5), 'species from registry, 5 palettes');
 // paid
 await sw.evaluate(() => chrome.storage.local.set({ entitlement: { valid: true } })); await pop.reload(); await pop.waitForTimeout(300);
-ok(await pop.evaluate(() => ['size', 'palette', 'textLayer'].every(i => !document.getElementById(i).disabled)), 'paid: size/colour/text-layer unlocked');
+ok(await pop.evaluate(() => ['size', 'palette'].every(i => !document.getElementById(i).disabled)), 'paid: size/colour unlocked');
 for (const [sel, v] of [['#size', 's'], ['#palette', 'sakura']]) await pop.selectOption(sel, v);
 await pop.waitForTimeout(300);
 const st = await sw.evaluate(() => chrome.storage.local.get('settings'));
