@@ -39,6 +39,7 @@
 
 - 2026-12-11(続き): Chrome ウェブストアに v0.3.1 を提出(掲載情報・画像・プライバシー・連絡先メール確認まで完了)。Stripe 本番を有効化し、本人確認・2段階認証(SMS)を完了。本番用の制限付きキー(Checkout Sessions 書き込みのみ)と Webhook(`web-habitat-live`)を作り Worker に登録。`/checkout/create` が本番の決済ページを返すこと、署名なしの Webhook が 400 になることを確認。Cartes Bancaires(フランス専用カード網)の一時停止は日本向け商品に無関係なので対応しない。
 - 2026-12-11(設定整理): 日本語名を「ページの上で暮らすいもむし」に。「表示する場所」を廃止し、スイッチ1つ(オンで全サイト・<all_urls>権限はスイッチ操作で要求)。旧設定(all/sites/disabledHosts)は起動時に除去。chrome.i18n で ja/en/ko/zh_CN/es(`extension/_locales/`、既定 en)。ライセンス欄は「購入済みの方はこちら」+説明、有料版では「有料版です」のみ。ストア掲載文・公式サイトの多言語化は未対応。
+- 2026-12-11(かたつむり): 2種類目の生き物「かたつむり」を追加(`src/species/snail.ts`、イシュー #64)。いもむしより遅く這い、設定の「生き物」で選べる(5言語)。
 
 ## 作業のコツ(AI 向け)
 - Chrome ウェブストアのダッシュボードは拡張機能から操作できない。Chrome の「表示 > デベロッパー > Apple Events からの JavaScript を許可」をオンにし、AppleScript の `execute javascript` で操作する(結果はファイル経由で読む)

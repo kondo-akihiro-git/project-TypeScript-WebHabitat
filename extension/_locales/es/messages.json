@@ -107,6 +107,9 @@
  "sp_caterpillar": {
   "message": "Oruga"
  },
+ "sp_snail": {
+  "message": "Caracol"
+ },
  "pal_matcha": {
   "message": "Matcha"
  },

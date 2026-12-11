@@ -65,7 +65,7 @@ function draw(ctx: CanvasRenderingContext2D, segs: Seg[], st: DrawState, pal: Pa
   ctx.beginPath(); ctx.ellipse(m.x, m.y, (0.9 + st.eating * 1.5) * scale, (0.9 + st.eating * 2.1) * scale, Math.atan2(h.ty, h.tx), 0, 6.3); ctx.fill();
 }
 
-function drawFood(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, size: number, left: number) {
+export function drawFood(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, size: number, left: number) {
   // five flat, shadeless foods (kind 0..4); "left" (0..1) shrinks it as it is eaten
   if (left <= 0.02) return;
   const f = p as { rot?: number; landed?: unknown; kind?: number };
