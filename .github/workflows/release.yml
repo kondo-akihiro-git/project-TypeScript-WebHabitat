@@ -9,6 +9,7 @@ permissions: { contents: write }
 concurrency: { group: release, cancel-in-progress: false }
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}
@@ -37,7 +38,8 @@ jobs:
         with: { name: web-habitat-zip, path: release/web-habitat.zip }
   publish-store:
     needs: build
-    if: needs.build.outputs.is_new == 'true'
+    if: needs.build.outputs.is_new == 'true' && github.ref == 'refs/heads/main'
+    permissions: { contents: read }
     runs-on: ubuntu-latest
     env:
       CWS_CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
@@ -53,7 +55,8 @@ jobs:
       - run: node scripts/publish-store.mjs release/web-habitat.zip
   deploy-api:
     needs: build
-    if: needs.build.outputs.is_new == 'true'
+    if: needs.build.outputs.is_new == 'true' && github.ref == 'refs/heads/main'
+    permissions: { contents: read }
     runs-on: ubuntu-latest
     env: { CLOUDFLARE_API_TOKEN: '${{ secrets.CLOUDFLARE_API_TOKEN }}' }
     steps:

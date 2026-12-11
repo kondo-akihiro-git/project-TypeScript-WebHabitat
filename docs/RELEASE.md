@@ -1,7 +1,8 @@
 # 公開までの手順
 
 ## 自動でできること(AI・CI が行う)
-- `v*` タグを push すると、テスト済みの `web-habitat.zip` が GitHub Release に添付される(`.github/workflows/release.yml`)。
+- main に入った変更の `package.json` の version が新しい(同名のタグがまだない)と、自動でテスト→GitHub Release(zip)→Chrome ウェブストアへ提出→Worker デプロイを行う(`.github/workflows/release.yml`)。リリースしたいときは version を上げる。
+- ストア提出には Secrets の `CWS_CLIENT_ID` / `CWS_CLIENT_SECRET` / `CWS_REFRESH_TOKEN` が必要(未登録ならスキップ)。審査は Google が行い、通過後に公開される。
 - `CLOUDFLARE_API_TOKEN` が GitHub の Secrets に登録されていれば、ライセンス API(Worker `web-habitat-api`)も自動でデプロイされる。未登録の間はスキップ。
 
 ## 完了済み(2026-12-11)

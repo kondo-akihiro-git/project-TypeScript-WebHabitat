@@ -24,5 +24,5 @@ if (up.uploadState !== 'SUCCESS') { console.error('アップロードに失敗�
 
 const pub = await fetch(`https://www.googleapis.com/chromewebstore/v1.1/items/${CWS_ITEM_ID}/publish`, { method: 'POST', headers: h }).then(r => r.json());
 console.log('publish:', JSON.stringify(pub.status ?? pub), JSON.stringify(pub.statusDetail ?? []));
-// 審査中などで提出できないときは警告にとどめる(アップロード済みの下書きはストア側に残る)
+// 審査中(ITEM_PENDING_REVIEW)は提出済み扱い。それ以外の失敗はジョブを失敗にする
 if (!(pub.status ?? []).some(s => s === 'OK' || s === 'ITEM_PENDING_REVIEW')) { console.error('審査への提出に失敗しました'); process.exit(1); }
