@@ -61,7 +61,8 @@ function draw(ctx: CanvasRenderingContext2D, segs: Seg[], st: DrawState, pal: Pa
   else { ctx.lineWidth = 1.2 * scale; ctx.beginPath(); ctx.moveTo(e.x - h.tx * 1.4 * scale, e.y - h.ty * 1.4 * scale); ctx.lineTo(e.x + h.tx * 1.4 * scale, e.y + h.ty * 1.4 * scale); ctx.stroke(); }
   // mouth: tiny dot that moves while eating
   const m = at(0.86, -0.32 - st.eating * 0.12);
-  ctx.beginPath(); ctx.arc(m.x, m.y, 0.9 * scale, 0, 6.3); ctx.fill();
+  // chewing: the mouth opens wide, then shuts
+  ctx.beginPath(); ctx.ellipse(m.x, m.y, (0.9 + st.eating * 1.5) * scale, (0.9 + st.eating * 2.1) * scale, Math.atan2(h.ty, h.tx), 0, 6.3); ctx.fill();
 }
 
 function drawFood(ctx: CanvasRenderingContext2D, p: { x: number; y: number }, size: number, left: number) {
