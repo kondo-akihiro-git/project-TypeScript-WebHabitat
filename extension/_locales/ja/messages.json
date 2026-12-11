@@ -1,18 +1,18 @@
 {
  "extName": {
-  "message": "ページの上で暮らす芋虫"
+  "message": "ページの上で暮らすいもむし"
  },
  "extDesc": {
-  "message": "ブラウザの片すみで、ちいさな芋虫がのんびり暮らします。ページの内容は集めず、送りません。"
+  "message": "ブラウザの片すみで、ちいさないもむしがのんびり暮らします。ページの内容は集めず、送りません。"
  },
  "cmdFeed": {
-  "message": "芋虫にえさをあげる"
+  "message": "いもむしにえさをあげる"
  },
  "menuFeed": {
-  "message": "ここにえさを置く（芋虫）"
+  "message": "ここにえさを置く（いもむし）"
  },
  "subtitle": {
-  "message": "ブラウザの片すみで、ちいさな芋虫がのんびり暮らします"
+  "message": "ブラウザの片すみで、ちいさないもむしがのんびり暮らします"
  },
  "planFree": {
   "message": "無料版"
@@ -21,7 +21,7 @@
   "message": "有料版"
  },
  "show": {
-  "message": "芋虫を表示"
+  "message": "いもむしを表示"
  },
  "species": {
   "message": "生き物"
@@ -105,7 +105,7 @@
   "message": "えさのあげすぎです(同時に5個まで)"
  },
  "sp_caterpillar": {
-  "message": "芋虫"
+  "message": "いもむし"
  },
  "pal_matcha": {
   "message": "まっちゃ"
