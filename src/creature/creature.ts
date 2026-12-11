@@ -40,6 +40,7 @@ export class Creature {
   act: Act = 'wait'; actT = 0; actDur = 1; prev: Act = 'wait'; data: any = {};
   goalS: number | null = null; pendingEdge: Edge | null = null; plan: Edge[] | null = null; lastPid = -1;
   t = 0; alpha = 0; offscreen = 0; stuck = 0; lastStartled = -99;
+  hop = 0; forceMove = 0;   // whole-body hop; ripple the body in place
   lastShow = -99; lastShowKind = '';
   turnK = 0; turnM = 0;   // turning round: body gathers up (K), its ends swap places over the top (M), then it unfolds
   curl = 0; curlT = 0; stretch = 0; stretchT = 0; headLift = 0; headLiftT = 0;
@@ -559,17 +560,18 @@ export class Creature {
         this.speed *= 0.85;
         const f = this.actT / this.actDur, k = this.data.kind as string;
         this.curlT = 0; this.stretchT = 0; this.headLiftT = 0.2;
+        if (k !== 'bounce') this.hop *= 0.6;   // a restarted greeting never leaves the hop behind
         if (k === 'nod') this.headLiftT = Math.sin(this.actT * 7) > 0 ? 1.3 : 0.1;
-        else if (k === 'wave') this.headLiftT = 1.4 + 0.3 * Math.sin(this.actT * 9);
+        else if (k === 'wave') { this.headLiftT = 1.5; this.lookT = { x: 1.3 * Math.sin(this.actT * 8), y: -0.3 }; this.lookIn = 1; }
         else if (k === 'stretch') { this.stretchT = f < 0.6 ? 0.35 : 0; this.headLiftT = 1.1; }
-        else if (k === 'bounce') { if (this.squash < 0.05 && f < 0.8) this.squash = 1.2; this.headLiftT = 0.9 * Math.abs(Math.sin(this.actT * 6)); }
+        else if (k === 'bounce') { this.hop = 2.2 * Math.abs(Math.sin(this.actT * 5.5)) * clamp((1 - f) / 0.12, 0, 1) * clamp(f / 0.05, 0, 1); this.headLiftT = 0.6; }
         else if (k === 'curl') { this.curlT = f < 0.55 ? 0.8 : 0; this.headLiftT = 0.8; }
-        else if (k === 'wiggle') this.headLiftT = 0.9 + 0.6 * Math.sin(this.actT * 8);
+        else if (k === 'wiggle') { this.forceMove = 1; this.headLiftT = 0.5; this.lookT = { x: Math.sin(this.actT * 12), y: 0 }; this.lookIn = 1; }
         // self-initiated shows: big, easy to read
         else if (k === 'rear') { this.headLiftT = f < 0.2 ? 0.8 : 2.0; this.stretchT = f > 0.2 && f < 0.85 ? 0.12 : 0; this.lookT = { x: 0.5 * Math.sin(this.actT * 1.6), y: -0.5 }; this.lookIn = 1; }
-        else if (k === 'lookaround') { this.headLiftT = 1.2; this.lookT = { x: Math.sin(this.actT * 2.4) * 1.2, y: -0.2 }; this.lookIn = 1; }
+        else if (k === 'lookaround') { this.headLiftT = 0.7; this.lookT = { x: Math.sin(this.actT * 1.3) * 1.3, y: -0.1 }; this.lookIn = 1; }
         else if (k === 'ball') { this.curlT = f < 0.7 ? 1.0 : 0; this.headLiftT = f < 0.7 ? 0.2 : 0.9; this.squash = Math.max(this.squash, f < 0.15 ? 0.5 : 0); }
-        else if (k === 'sway') { this.headLiftT = 1.5 + 0.5 * Math.sin(this.actT * 4); this.lookT = { x: Math.sin(this.actT * 4), y: -0.3 }; this.lookIn = 1; }
+        else if (k === 'sway') { this.headLiftT = 1.2 + 0.9 * Math.sin(this.actT * 2.2); this.lookT = { x: 0, y: -0.4 }; this.lookIn = 1; }
         else if (k === 'inch') { const ph = Math.sin(this.actT * 6); this.stretchT = ph > 0 ? 0.4 : 0; this.curlT = ph > 0 ? 0 : 0.55; this.headLiftT = ph > 0 ? 0.9 : 0.1; }
         else if (k === 'sniff') { const ph = Math.sin(this.actT * 9); this.headLiftT = ph > 0.2 ? 1.4 : 0.05; this.lookT = { x: 0.6, y: 0.4 }; this.lookIn = 1; }
         if (this.actT >= this.actDur) this.choose(env);
@@ -582,7 +584,8 @@ export class Creature {
       }
     }
     // gait: the phase runs only while actually moving
-    const moving = (this.act === 'walk' || this.act === 'cross') ? Math.min(1, this.speed / (6 * this.scale)) : 0;
+    const moving = (this.act === 'walk' || this.act === 'cross') ? Math.min(1, this.speed / (6 * this.scale)) : this.forceMove;
+    this.forceMove = 0; if (this.act !== 'greet') this.hop *= 0.6;
     this.walkAmt += (moving - this.walkAmt) * Math.min(1, dt * 4);
     if (this.walkAmt > 0.02) this.phase += g.freq * this.gaitF * 6.283 * dt * (0.6 + 0.4 * this.walkAmt);
     if (this.act !== 'hide' && this.act !== 'hidden' && this.act !== 'peek' && this.act !== 'emerge') { this.u += (0 - this.u) * Math.min(1, dt * 4); if (this.u < 0.01) this.occluder = null; }
@@ -686,7 +689,7 @@ export class Creature {
     const h = this.head;
     this.lookT = { x: clamp((px - h.x) / 160, -1, 1), y: clamp((py - h.y) / 160, -1, 1) }; this.lookIn = 2.5;
     if (!near) return;     // far away: just a glance
-    const kinds = ['nod', 'wave', 'stretch', 'bounce', 'curl', 'wiggle', 'sway', 'rear', 'inch'];
+    const kinds = ['nod', 'wave', 'stretch', 'bounce', 'ball', 'wiggle', 'sway', 'rear', 'inch'];
     const prevKind = this.data?.kind; let k = kinds[Math.floor(rnd() * kinds.length)]; if (k === prevKind) k = kinds[(kinds.indexOf(k) + 1) % kinds.length];
     this.goalS = null; this.pendingEdge = null; this.plan = null; this.lastShow = this.t; this.lastShowKind = k;
     this.start('greet', rr(rnd, 1.8, 2.8), { kind: k });
