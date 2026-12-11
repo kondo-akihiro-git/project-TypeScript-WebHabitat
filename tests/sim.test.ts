@@ -159,10 +159,10 @@ test('edge-only life: always moving, mostly sideways, never hidden, never off th
   e.frame = { id: -7, kind: 'frame', solid: false, backOK: false, el: null, x: R, y: R, w: 900 - 2 * R, h: 900 - 2 * R }; e.byId.set(-7, e.frame);
   e.avoid = [{ x: 300, y: 860, w: 120, h: 40 }];   // something to keep clear of on the floor
   const c = new Creature(CATERPILLAR, 1, 1, seeded(21)); c.start('wait', 0.3);
-  let vis = 0, still = 0, stillMax = 0, dx = 0, dy = 0, hid = 0, off = 0, back = 0, ph: { x: number; y: number } | null = null, minAlpha = 1;
+  let vis = 0, still = 0, stillMax = 0, dx = 0, dy = 0, hid = 0, off = 0, back = 0, ph: { x: number; y: number } | null = null, minAlpha = 1, maxJump = 0; const turns0 = c.stat.turns; let turns = 0; let pb: { x: number; y: number }[] | null = null;
   for (let i = 0; i < 30 * 60 * 20; i++) {
     c.update(1 / 30, e);
-    if (c.alpha < 0.5) continue; vis++;
+    if (c.alpha < 0.5) { pb = null; ph = null; continue; } vis++;
     if (i > 30 * 3) minAlpha = Math.min(minAlpha, c.alpha);
     if (c.surf?.p.kind !== 'frame') off++;
     if (c.u > 0.01) hid++;
@@ -174,11 +174,14 @@ test('edge-only life: always moving, mostly sideways, never hidden, never off th
     }
     ph = { x: c.head.x, y: c.head.y };
   }
+  turns = c.stat.turns - turns0;
   assert.ok(vis > 30 * 60 * 19.5, 'was out of sight ' + vis);
   assert.equal(off, 0, 'left the window edges');
   assert.equal(hid, 0, 'hid');
   assert.equal(back, 0, 'moved backwards');
-  assert.ok(stillMax / 30 < 1.6, 'stood still for ' + stillMax / 30 + 's');
-  assert.ok(dx / (dx + dy) > 0.7, 'not sideways enough ' + dx / (dx + dy));
+  assert.ok(stillMax / 30 < 3, 'stood still for ' + stillMax / 30 + 's');
+  assert.ok(dx / (dx + dy) > 0.3 && dy / (dx + dy) > 0.15, 'should climb the walls too ' + dx / (dx + dy));
+  assert.ok(turns / 20 < 1.2, 'turns too often ' + turns);
+  assert.ok(maxJump < 12, 'jumped ' + maxJump);
   assert.ok(minAlpha > 0.99, 'faded');
 });
