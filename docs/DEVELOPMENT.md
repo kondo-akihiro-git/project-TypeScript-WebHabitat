@@ -22,7 +22,7 @@ node scripts/report.mjs tests/results/*.jsonl
 - Safari(iPhone): `sh scripts/safari.sh` で Xcode プロジェクトを作り、シミュレーターで実行。
 
 ## CI/CD(GitHub Actions)
-- `ci.yml`: PR と main への push。`unit`(テスト・zip)と `e2e`(固定ページ×3環境)が必須。`live-sites`(実在サイト)は参考情報で、失敗しても CI は失敗にならない。毎週月曜3時(日本時間)にも実行。
+- `ci.yml`: PR と main への push。`unit`(テスト・zip)と `e2e`(固定ページ×3環境を並列)が必須。`live-sites`(PRでは実行せず、main への反映・週1回・手動のみ。実在サイト)は参考情報で、失敗しても CI は失敗にならない。毎週月曜3時(日本時間)にも実行。
 - `release.yml`: `v*` タグの push で zip を作り GitHub Release に添付。API(Cloudflare Worker)は `CLOUDFLARE_API_TOKEN` が登録されたときだけデプロイ。
 
 ## ブランチ運用

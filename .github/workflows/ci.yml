@@ -18,30 +18,47 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: web-habitat-zip, path: release/web-habitat.zip }
 
-  # 必須の画面検証: リポジトリ内の固定ページ(tests/fixtures)を使うので毎回同じ結果になる
+  # 必須の画面検証: リポジトリ内の固定ページ(tests/fixtures)を使うので毎回同じ結果になる。環境ごとに並列で実行
   e2e:
     runs-on: ubuntu-latest
     needs: unit
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [chromium, mobile, webkit-iphone]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 20, cache: npm }
       - run: npm ci
-      - run: npx playwright-core install --with-deps chromium webkit
+      - name: ブラウザのキャッシュ
+        id: pw
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-${{ runner.os }}-${{ matrix.env }}-${{ hashFiles('package-lock.json') }}
+      - name: ブラウザの取得(キャッシュがないときだけ)
+        if: steps.pw.outputs.cache-hit != 'true'
+        run: npx playwright-core install --with-deps ${{ matrix.env == 'webkit-iphone' && 'webkit' || 'chromium' }}
+      - name: ブラウザの動作に必要なOS部品
+        if: steps.pw.outputs.cache-hit == 'true'
+        run: npx playwright-core install-deps ${{ matrix.env == 'webkit-iphone' && 'webkit' || 'chromium' }}
       - run: node scripts/build.mjs
-      - run: RETRY=0 SITES=tests/sites-fixtures.txt node scripts/e2e500.mjs chromium 1
-      - run: RETRY=0 SITES=tests/sites-fixtures.txt node scripts/e2e500.mjs mobile 1
-      - run: RETRY=0 SITES=tests/sites-fixtures.txt node scripts/e2e500.mjs webkit-iphone 1
+      - run: RETRY=0 SITES=tests/sites-fixtures.txt node scripts/e2e500.mjs ${{ matrix.env }} 1
       - name: 結果のまとめ(1つでも失敗ならジョブを失敗にする)
-        run: node scripts/report.mjs --strict tests/results/chromium.jsonl tests/results/mobile.jsonl tests/results/webkit-iphone.jsonl
+        run: node scripts/report.mjs --strict tests/results/${{ matrix.env }}.jsonl
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: e2e-results, path: tests/results }
+        with:
+          name: e2e-results-${{ matrix.env }}
+          path: tests/results
 
   # 参考情報: 実在サイト(Wikipedia・GitHub など)。サイト側の表示が毎回変わるため、失敗してもCI全体は失敗にしない
   live-sites:
     runs-on: ubuntu-latest
     needs: unit
+    # PRでは実行しない(時間がかかり、結果も毎回変わるため)。main への反映・週1回・手動のときだけ
+    if: github.event_name != 'pull_request'
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
