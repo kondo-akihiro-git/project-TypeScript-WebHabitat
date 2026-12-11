@@ -155,9 +155,12 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
     if (!food) return;
     if (!food.landed) {
       // a leaf: slow, swaying side to side and tilting with the sway, never straight down
-      const py = food.y; food.vy = Math.min(120, food.vy + 140 * dt); food.y += food.vy * dt;
-      food.ph = (food.ph ?? 0) + dt * 2.4; const vx = Math.cos(food.ph) * 70 + 8; food.x += vx * dt; food.rot = Math.cos(food.ph) * 0.9;
-      { const fr0 = e.frame; if (fr0) food.x = Math.min(fr0.x + fr0.w - 8, Math.max(fr0.x + 8, food.x)); }
+      // light foods (leaf, clover, flower) drift; heavy ones (berry, apple) drop almost straight
+      const light = (food.kind ?? 0) < 2 || food.kind === 3, R0 = creatures[0]?.R ?? 6;
+      const py = food.y; food.vy = Math.min(light ? 120 : 230, food.vy + (light ? 140 : 420) * dt); food.y += food.vy * dt;
+      food.ph = (food.ph ?? 0) + dt * 2.4; const vx = light ? Math.cos(food.ph) * 70 + 8 : Math.cos(food.ph) * 14; food.x += vx * dt; food.rot = Math.cos(food.ph) * (light ? 0.9 : 0.15);
+      // all the way to the window edges (the frame is the body's centre line, inset by R)
+      { const fr0 = e.frame; if (fr0) food.x = Math.min(fr0.x + fr0.w + R0 - 4, Math.max(fr0.x - R0 + 4, food.x)); }
       for (const p of e.plats) {
         if (py > p.y + 0.5 || food.y < p.y || food.x < p.x + 2 || food.x > p.x + p.w - 2) continue;
         food.y = p.y; food.landed = { p, s: food.x - p.x }; break;
@@ -165,15 +168,21 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
       const fr = e.frame;
       // the frame is the body's centre line; the leaf comes to rest on the ground itself, level with the feet
       const gy = fr ? fr.y + fr.h + (creatures[0]?.R ?? 6) * 0.9 : 0;
-      if (!food.landed && fr && py <= gy && food.y >= gy && food.x > fr.x + 6 && food.x < fr.x + fr.w - 6) { food.y = gy; food.landed = { p: fr, s: fr.w + fr.h + (fr.x + fr.w - food.x) }; }
+      if (!food.landed && fr && food.y >= gy && food.x > fr.x - R0 && food.x < fr.x + fr.w + R0) { food.y = gy; food.landed = { p: fr, s: fr.w + fr.h + (fr.x + fr.w - Math.min(fr.x + fr.w, Math.max(fr.x, food.x))) }; }
       if (!food.landed && (food.y > e.docH || food.y > e.view.y + e.view.h + 200)) food = null;
     } else if (food.left <= 0 || performance.now() - food.born > 180000) food = null;
+    else if (food.landed.p.kind === 'frame' && e.frame) {
+      // resting on the window floor: gravity keeps it there when the window is resized or zoomed
+      const fr = e.frame, R0 = creatures[0]?.R ?? 6;
+      food.x = Math.min(fr.x + fr.w + R0 - 4, Math.max(fr.x - R0 + 4, food.x)); food.y = fr.y + fr.h + R0 * 0.9;
+      food.landed = { p: fr, s: fr.w + fr.h + (fr.x + fr.w - Math.min(fr.x + fr.w, Math.max(fr.x, food.x))) };
+    }
   }
   function feed(clientX?: number, clientY?: number) {
     const c = creatures[0];
     const x = clientX !== undefined && clientX >= 0 ? clientX + scrollX : (c && c.alpha > 0 ? c.head.x + (rnd() < 0.5 ? -1 : 1) * 60 : scrollX + innerWidth / 2);
     const y = clientY !== undefined && clientY >= 0 ? clientY + scrollY : scrollY + 10;
-    food = { x, y, vy: 0, landed: null, left: 1, born: performance.now(), id: ++foodSeq, ph: rnd() * 6.28, rot: 0 };
+    food = { x, y, vy: 0, landed: null, left: 1, born: performance.now(), id: ++foodSeq, ph: rnd() * 6.28, rot: 0, kind: Math.floor(rnd() * 5) };
   }
 
   function startLoop() { if (running) return; running = true; last = performance.now(); raf = requestAnimationFrame(frame); }
