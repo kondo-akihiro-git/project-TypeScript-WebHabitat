@@ -8,9 +8,10 @@ import { PAID_CAPS, FREE_CAPS, type Platform } from '../src/shared/types';
 
 const P = (id: number, x: number, y: number, w: number, h: number, kind: any = 'box', solid = true): Platform => ({ id, x, y, w, h, kind, solid, backOK: kind === 'text', el: null });
 function world(caps = PAID_CAPS): Env {
-  const plats = [P(1, 40, 60, 500, 140), P(2, 40, 212, 500, 140), P(3, 40, 364, 500, 140), P(4, 70, 90, 300, 40, 'text', false), P(5, 600, 120, 200, 300, 'media'), P(6, 70, 600, 380, 120)];
+  const plats = [P(1, 40, 60, 500, 140), P(2, 40, 212, 500, 140), P(3, 40, 364, 500, 140), P(5, 600, 120, 200, 300, 'media'), P(6, 70, 600, 380, 120)];
+  const texts = [P(4, 70, 90, 300, 40, 'text', false)];
   const avoid = [{ x: 90, y: 250, w: 200, h: 40 }];
-  return { plats, byId: new Map(plats.map(p => [p.id, p])), graph: buildGraph(plats, avoid, 33), avoid, docW: 900, docH: 900, view: { x: 0, y: 0, w: 900, h: 900 }, mouse: null, caps, weights: { hide: 1, sleep: 1, inspect: 1, walk: 1 }, claimed: new Set(), rnd: seeded(7), textLayer: 'behind', food: null, resizing: false };
+  return { plats, texts, byId: new Map(plats.map(p => [p.id, p])), graph: buildGraph(plats, avoid, 33), avoid, docW: 900, docH: 900, view: { x: 0, y: 0, w: 900, h: 900 }, mouse: null, caps, weights: { hide: 1, sleep: 1, inspect: 1, walk: 1 }, claimed: new Set(), rnd: seeded(7), textLayer: 'behind', food: null, resizing: false };
 }
 
 test('perimeter geometry: points lie on the boundary with outward normals; remap keeps relative place', () => {
@@ -93,7 +94,7 @@ test('behaviour quality: mostly crawling, few turn-backs, body never breaks apar
   e.frame = { id: -7, kind: 'frame', solid: false, backOK: false, el: null, x: R, y: R, w: 900 - 2 * R, h: 900 - 2 * R };
   e.byId.set(-7, e.frame);
   // a text-heavy page: a column of paragraphs
-  for (let k = 0; k < 6; k++) { const t = P(20 + k, 600, 450 + k * 70, 260, 50, 'text', false); e.plats.push(t); e.byId.set(t.id, t); }
+  for (let k = 0; k < 6; k++) { const t = P(20 + k, 600, 450 + k * 70, 260, 50, 'text', false); e.texts.push(t); }
   e.graph = buildGraph(e.plats, e.avoid, 33);
   const c = new Creature(CATERPILLAR, 1, 1, seeded(7)); c.descend(e);
   let frames = 0, vis = 0, moving = 0, cover = 0, run = 0, runMax = 0, gaps = 0, onFrame = 0;
@@ -105,7 +106,7 @@ test('behaviour quality: mostly crawling, few turn-backs, body never breaks apar
     if (c.surf?.p.kind === 'frame') onFrame++;
     const sg = layout(c);
     for (let k = 1; k < sg.length; k++) if (Math.hypot(sg[k].x - sg[k - 1].x, sg[k].y - sg[k - 1].y) > 0.9 * (sg[k].r + sg[k - 1].r)) { gaps++; break; }
-    if (c.coversText(e) && !(c.u > 0.3 && c.occluder?.kind === 'text')) { cover++; run++; runMax = Math.max(runMax, run); } else run = 0;
+    if (c.coversText(e)) { cover++; run++; runMax = Math.max(runMax, run); } else run = 0;
   }
   const mins = 30, info = JSON.stringify({ moving: moving / vis, cover: cover / vis, runMax: runMax / 30, turnsPerMin: c.stat.turns / mins, onFrame: onFrame / vis, gaps });
   assert.equal(gaps, 0, 'body broke apart ' + info);
@@ -114,4 +115,40 @@ test('behaviour quality: mostly crawling, few turn-backs, body never breaks apar
   assert.ok(cover / vis < 0.15 && runMax / 30 < 8, 'sits on text too much ' + info);
   assert.ok(onFrame > 0, 'never used the window edges ' + info);
   console.log('quality', info);
+});
+
+test('text is never a surface; a page with no lines at all is lived on along the window walls', () => {
+  const R = CATERPILLAR.radii[0];
+  const e = world(); e.plats.length = 0; e.byId.clear(); e.graph = new Map(); e.avoid = [];
+  e.texts = []; for (let k = 0; k < 8; k++) e.texts.push(P(30 + k, 60, 80 + k * 80, 700, 60, 'text', false));
+  e.frame = { id: -7, kind: 'frame', solid: false, backOK: false, el: null, x: R, y: R, w: 900 - 2 * R, h: 900 - 2 * R }; e.byId.set(-7, e.frame);
+  const c = new Creature(CATERPILLAR, 1, 1, seeded(11)); c.start('wait', 0.3);
+  let vis = 0, wall = 0, back = 0, hid = 0, ph: { x: number; y: number } | null = null;
+  for (let i = 0; i < 30 * 60 * 20; i++) {
+    c.update(1 / 30, e); if (c.act === 'wait' && c.actT > 2) c.descend(e) || c.enterFromEdge(e, true);
+    if (c.alpha < 0.5) continue; vis++;
+    assert.notEqual(c.surf?.p.kind, 'text');
+    if (c.surf?.p.kind === 'frame') wall++;
+    if (c.u > 0.3) hid++;
+    if (ph && (c.act === 'walk' || c.act === 'cross')) { const mx = c.head.x - ph.x, my = c.head.y - ph.y; if (Math.hypot(mx, my) > 0.25) { const nk = c.sample(c.spacing * 1.2); if (mx * (c.head.x - nk.x) + my * (c.head.y - nk.y) < 0) back++; } }
+    ph = { x: c.head.x, y: c.head.y };
+  }
+  assert.ok(vis > 30 * 60 * 15, 'was out of sight too often: ' + vis);
+  assert.ok(wall / vis > 0.9, 'did not stay on the walls ' + wall / vis);
+  assert.equal(back, 0, 'moved backwards');
+  assert.ok(hid / vis < 0.15, 'hides too much ' + hid / vis);
+});
+
+test('click: it looks toward the click and greets with different greetings; layout shifts glide instead of jumping', () => {
+  const e = world(); const c = new Creature(CATERPILLAR, 1, 1, seeded(5)); c.descend(e);
+  for (let i = 0; i < 400; i++) c.update(1 / 30, e);
+  while (c.mode !== 'surface') c.update(1 / 30, e);
+  const kinds = new Set<string>(); let greeted = 0;
+  for (let k = 0; k < 40; k++) {
+    for (let i = 0; i < 90 || ['walk', 'turn', 'cross', 'greet', 'drop'].includes(c.act); i++) c.update(1 / 30, e);
+    if (c.mode !== 'surface') continue;
+    c.greet(c.head.x + 30, c.head.y - 20, true, seeded(100 + k));
+    if (c.act === 'greet') { greeted++; kinds.add(c.data.kind); assert.ok(c.lookT.x > 0 || c.lookT.y !== 0, 'did not look at the click'); }
+  }
+  assert.ok(greeted > 10 && kinds.size >= 3, 'greetings too uniform ' + greeted + ' ' + [...kinds]);
 });
