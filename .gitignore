@@ -9,3 +9,4 @@ build-test
 tests/results
 safari/
 .wrangler/
+release-store/
