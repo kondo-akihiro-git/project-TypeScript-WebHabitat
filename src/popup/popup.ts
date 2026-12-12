@@ -2,6 +2,7 @@ import { DEFAULT_SETTINGS, type Settings } from '../shared/types';
 import { activate, API_BASE } from '../licensing/license';
 import { t } from '../shared/i18n';
 import { SPECIES, speciesById } from '../species';
+declare const __OWNER__: boolean; // true only in the local owner build; the key itself is never in the popup bundle
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const SITE = 'https://web-habitat.pages.dev';
 
@@ -27,7 +28,7 @@ const save = (s: Settings) => chrome.storage.local.set({ settings: s });
     ($('palette') as HTMLSelectElement).value = s.palette; ($('size') as HTMLSelectElement).value = s.size;
     document.querySelectorAll<HTMLElement>('[data-paid]').forEach(e => e.style.display = paid ? 'none' : '');
     document.querySelectorAll<HTMLSelectElement>('[data-paid-input]').forEach(e => e.disabled = !paid);
-    $('plan').textContent = paid ? t('planPaid') : t('planFree'); $('plan').className = 'badge' + (paid ? '' : ' free');
+    $('plan').textContent = paid ? t(__OWNER__ ? 'planOwner' : 'planPaid') : t('planFree'); $('plan').className = 'badge' + (paid ? '' : ' free');
     $('buyBox').style.display = paid ? 'none' : 'block'; $('paidNow').style.display = paid ? 'block' : 'none';
   };
   await render();

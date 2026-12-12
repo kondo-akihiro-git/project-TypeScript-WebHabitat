@@ -20,6 +20,9 @@
  "planPaid": {
   "message": "付费版"
  },
+ "planOwner": {
+  "message": "管理员 付费版"
+ },
  "show": {
   "message": "显示毛毛虫"
  },
@@ -110,8 +113,14 @@
  "sp_snail": {
   "message": "蜗牛"
  },
+ "sp_ladybug": {
+  "message": "瓢虫"
+ },
  "pal_matcha": {
   "message": "抹茶"
+ },
+ "pal_aka": {
+  "message": "红色"
  },
  "pal_lemon": {
   "message": "柠檬"
