@@ -10,68 +10,82 @@ const PALETTES: Palette[] = [
   { id: 'fuji', name: 'ふじ', body: '#e1d6f3', line: '#b9a3df', dark: '#6a538f', premium: true },
 ];
 
-const pos = (r: number) => Math.max(0.01, r);   // a squashed / hiding segment can report a tiny or negative radius; canvas arc() throws on that
+// ---- rigid body -------------------------------------------------------------------------------------------------
+// A ladybug's body is hard wing-cases: it moves, tilts and steps, but never ripples or stretches. So the shell is drawn
+// from ONE frame (the middle segment: where it sits and which way it faces) with a fixed shape, and ignores every other
+// segment's radius / lift / wave. Local coords: u = forward, v = up off the surface, in units of `scale`.
+const A = 7.4, H = 6.4;                 // half length and height of the side-view dome
+const HEAD_U = 8.6;                     // head centre along the body
+const LEG_V = 1.5;                      // the body rides on its legs: the dome's base is this high
+/** Seven spots (the common Japanese 七星 pattern), fixed positions on the dome seen from the side:
+ *  [angle along the dome from the rear 0..180, fraction of the way up the dome surface, size]. Ends are smaller. */
+export const SPOTS: ReadonlyArray<readonly [number, number, number]> = [
+  [30, 0.80, 1], [58, 0.82, 1], [86, 0.80, 1], [114, 0.82, 1], [142, 0.78, 1],   // along the ridge
+  [72, 0.40, 1], [120, 0.40, 1],                                                    // lower row
+];
+const SPOT_R = 0.95;                    // spot radius (before the foreshortening below), small
+export interface Frame { x: number; y: number; tx: number; ty: number; nx: number; ny: number; k: number }
+/** The body frame from a drawn segment list: only the middle segment is read, so nothing the other segments do can reach the shell. */
+export function frameOf(segs: Seg[], scale: number): Frame {
+  const m = segs[Math.min(2, segs.length - 1)];
+  return { x: m.x - m.nx * m.r, y: m.y - m.ny * m.r, tx: m.tx, ty: m.ty, nx: m.nx, ny: m.ny, k: scale };
+}
+const at = (f: Frame, u: number, v: number) => ({ x: f.x + f.tx * u * f.k + f.nx * v * f.k, y: f.y + f.ty * u * f.k + f.ny * v * f.k });
+/** Dome outline (rear base -> over the top -> front base), in world coords. Depends on the frame and scale only. */
+export function shellOutline(f: Frame): { x: number; y: number }[] {
+  const pts = [];
+  for (let i = 0; i <= 24; i++) { const a = Math.PI * i / 24; pts.push(at(f, -Math.cos(a) * A, LEG_V + Math.sin(a) * H)); }
+  return pts;
+}
+/** Spot centres and (along, across) radii in world coords: they follow the dome's curve and are squeezed toward the ends. */
+export function spotShapes(f: Frame) {
+  return SPOTS.map(([deg, rho, size]) => {
+    const a = deg * Math.PI / 180, sn = Math.sin(a);
+    const c = at(f, -Math.cos(a) * A * rho, LEG_V + sn * H * rho);
+    const r = SPOT_R * size * f.k;
+    return { x: c.x, y: c.y, rx: r * (0.35 + 0.65 * sn), ry: r * (0.7 + 0.3 * sn), rot: Math.atan2(f.ty, f.tx) };
+  });
+}
 
 function draw(ctx: CanvasRenderingContext2D, segs: Seg[], st: DrawState, pal: Palette, scale: number) {
-  const n = segs.length;
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  // six short legs that step (under the shell, so only the tips show)
-  ctx.strokeStyle = pal.dark; ctx.lineWidth = 1.7 * scale;
-  for (let i = 1; i < Math.min(n, 4); i++) {
-    const s = segs[i], step = Math.sin(st.phase - i * 1.3) * st.walk;
-    const bx = s.x - s.nx * s.r * 0.55, by = s.y - s.ny * s.r * 0.55;
-    const ex = bx - s.nx * s.r * 0.55 + s.tx * step * 1.8 * scale, ey = by - s.ny * s.r * 0.55 + s.ty * step * 1.8 * scale;
-    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(ex, ey); ctx.stroke();
+  const f = frameOf(segs, scale), pt = (u: number, v: number) => at(f, u, v);
+  // legs: three on the near side, stepping (only the feet move; the body does not)
+  ctx.strokeStyle = pal.dark; ctx.lineWidth = 1.5 * scale;
+  for (let k = 0; k < 3; k++) {
+    const u = -3.6 + k * 3.6, sw = Math.sin(st.phase * 1.0 + k * 2.1) * st.walk;
+    const top = pt(u, LEG_V), foot = pt(u + sw * 1.4, Math.max(0, sw > 0 ? sw * 0.5 : 0));
+    ctx.beginPath(); ctx.moveTo(top.x, top.y); ctx.lineTo(foot.x, foot.y); ctx.stroke();
   }
-  // shell: one round silhouette (outline first, fill on top), raised a little off the ground
-  const up = (s: Seg) => s.r * 0.25;
-  ctx.lineWidth = 1.3 * scale; ctx.strokeStyle = pal.line; ctx.fillStyle = pal.body;
-  for (let i = n - 1; i >= 1; i--) { const s = segs[i]; ctx.beginPath(); ctx.arc(s.x + s.nx * up(s), s.y + s.ny * up(s), pos(s.r + 0.65 * scale), 0, 6.2832); ctx.stroke(); }
-  for (let i = n - 1; i >= 1; i--) { const s = segs[i]; ctx.beginPath(); ctx.arc(s.x + s.nx * up(s), s.y + s.ny * up(s), pos(s.r), 0, 6.2832); ctx.fill(); }
-  // centre seam and spots (fixed on the shell, in the shell's own frame)
-  const a = segs[1], z = segs[n - 1];
-  const sx = (s: Seg, u: number, v: number) => ({ x: s.x + s.nx * (up(s) + v * s.r) + s.tx * u * s.r, y: s.y + s.ny * (up(s) + v * s.r) + s.ty * u * s.r });
-  ctx.strokeStyle = pal.line; ctx.lineWidth = 1.2 * scale; ctx.beginPath();
-  const p0 = sx(a, 0, 0.9), p1 = sx(z, 0, -0.1); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+  // shell: the fixed dome
+  const o = shellOutline(f);
+  ctx.fillStyle = pal.body; ctx.strokeStyle = pal.line; ctx.lineWidth = 1.3 * scale;
+  ctx.beginPath(); ctx.moveTo(o[0].x, o[0].y); for (let i = 1; i < o.length; i++) ctx.lineTo(o[i].x, o[i].y); ctx.closePath(); ctx.fill(); ctx.stroke();
+  // wing seam (the line between the two wing-cases, seen at the dome's front edge) and the spots
   ctx.fillStyle = pal.dark;
-  const spots: [number, number, number, number][] = [[1, -0.1, 0.35, 0.28], [1, 0.45, 0.4, -0.25], [2, -0.35, 0.3, 0.2], [2, 0.3, 0.35, -0.1], [3, -0.25, 0.3, 0.3]];
-  for (const [i, u, v, r] of spots) {
-    if (i >= n) continue;
-    const s = segs[i], c = sx(s, 0.1 * u, v + 0.35), rr = s.r * r * 1.2;
-    const q = { x: c.x + s.tx * u * s.r * 0.6, y: c.y + s.ty * u * s.r * 0.6 };
-    ctx.beginPath(); ctx.arc(q.x, q.y, pos(rr), 0, 6.2832); ctx.fill();
-  }
-  // head: a small dark round head in front of the shell, two antennae, two little eyes
-  const h = segs[0];
-  const at = (u: number, v: number) => ({ x: h.x + h.tx * h.r * u + h.nx * h.r * v, y: h.y + h.ty * h.r * u + h.ny * h.r * v });
+  for (const s of spotShapes(f)) { ctx.beginPath(); ctx.ellipse(s.x, s.y, s.rx, s.ry, s.rot, 0, 6.2832); ctx.fill(); }
+  // head: a small dark round head in front, two antennae, one eye (the near one)
+  const wowK = st.wow ?? 0, dip = st.eating * 1.2;
+  const hc = pt(HEAD_U, LEG_V + 1.7 - dip);
   for (let k = 0; k < 2; k++) {
-    const base = at(0.55, 0.3 + k * 0.7), ang = 0.3 + k * 0.55 + st.ant[k] * 0.4;
-    const dx = h.tx * Math.cos(ang) + h.nx * Math.sin(ang), dy = h.ty * Math.cos(ang) + h.ny * Math.sin(ang);
-    const tx = base.x + dx * h.r * 1.5, ty = base.y + dy * h.r * 1.5;
-    ctx.strokeStyle = pal.dark; ctx.lineWidth = 1.2 * scale; ctx.beginPath(); ctx.moveTo(base.x, base.y); ctx.lineTo(tx, ty); ctx.stroke();
-    ctx.fillStyle = pal.dark; ctx.beginPath(); ctx.arc(tx, ty, pos(0.9 * scale), 0, 6.3); ctx.fill();
+    const b = pt(HEAD_U + 1.3, LEG_V + 3.0 - dip), a = 0.55 + k * 0.5 + st.ant[k] * 0.35;
+    const e = pt(HEAD_U + 1.3 + Math.cos(a) * 3.4, LEG_V + 3.0 - dip + Math.sin(a) * 3.4);
+    ctx.strokeStyle = pal.dark; ctx.lineWidth = 1.1 * scale; ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(e.x, e.y); ctx.stroke();
+    ctx.fillStyle = pal.dark; ctx.beginPath(); ctx.arc(e.x, e.y, 0.8 * scale, 0, 6.3); ctx.fill();
   }
-  ctx.fillStyle = pal.dark; ctx.beginPath(); ctx.arc(h.x + h.nx * h.r * 0.2, h.y + h.ny * h.r * 0.2, pos(h.r * 1.05), 0, 6.2832); ctx.fill();
-  const wowK = st.wow ?? 0;
-  ctx.fillStyle = pal.body;
-  for (let k = 0; k < 2; k++) {
-    const e = at(0.35 + st.look.x * 0.1, 0.25 + k * 0.5);
-    ctx.beginPath(); ctx.ellipse(e.x, e.y, (0.9 + wowK * 0.4) * scale, (0.9 + wowK * 0.4) * scale * (0.3 + st.eye * 0.7), Math.atan2(h.ty, h.tx), 0, 6.3); ctx.fill();
-  }
-  // burst lines when delighted; the mouth opens while eating
-  ctx.strokeStyle = pal.dark;
+  ctx.fillStyle = pal.dark; ctx.beginPath(); ctx.ellipse(hc.x, hc.y, 2.6 * scale, 2.3 * scale, Math.atan2(f.ty, f.tx), 0, 6.3); ctx.fill();
+  const ey = pt(HEAD_U + 0.8 + st.look.x * 0.2, LEG_V + 2.2 - dip);
+  ctx.fillStyle = pal.body; ctx.beginPath(); ctx.ellipse(ey.x, ey.y, (0.8 + wowK * 0.4) * scale, (0.8 + wowK * 0.4) * scale * (0.3 + st.eye * 0.7), Math.atan2(f.ty, f.tx), 0, 6.3); ctx.fill();
+  if (st.eating > 0.05) { const m = pt(HEAD_U + 2.4, LEG_V + 1.1 - dip); ctx.beginPath(); ctx.ellipse(m.x, m.y, (0.5 + st.eating * 1.0) * scale, (0.5 + st.eating * 1.2) * scale, 0, 0, 6.3); ctx.fill(); }
+  // burst lines when delighted: up and forward of the head, none below
   if (wowK > 0.05) {
-    ctx.lineWidth = 1.9 * scale; ctx.globalAlpha *= Math.min(1, wowK * 1.6);
+    ctx.strokeStyle = pal.dark; ctx.lineWidth = 1.9 * scale; const ga = ctx.globalAlpha; ctx.globalAlpha = ga * Math.min(1, wowK * 1.6);
     for (let k = 0; k < 3; k++) {
-      const an = 0.55 + k * 0.5, ca = Math.cos(an), sa = Math.sin(an);
-      const dx = h.tx * ca + h.nx * sa, dy = h.ty * ca + h.ny * sa, r0 = h.r * (2.7 + wowK * 0.2), r1 = r0 + h.r * (0.85 + 0.3 * wowK);
-      ctx.beginPath(); ctx.moveTo(h.x + dx * r0, h.y + dy * r0); ctx.lineTo(h.x + dx * r1, h.y + dy * r1); ctx.stroke();
+      const an = 0.55 + k * 0.5, ca = Math.cos(an), sa = Math.sin(an), r0 = 5.2 + wowK * 0.5, r1 = r0 + 2.4 + 0.8 * wowK;
+      const p0 = pt(HEAD_U + ca * r0, LEG_V + 1.7 + sa * r0), p1 = pt(HEAD_U + ca * r1, LEG_V + 1.7 + sa * r1);
+      ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
     }
-    ctx.globalAlpha /= Math.min(1, wowK * 1.6);
-  }
-  if (st.eating > 0.05) {
-    const m = at(0.95, 0.1); ctx.fillStyle = pal.body;
-    ctx.beginPath(); ctx.ellipse(m.x, m.y, (0.5 + st.eating * 1.2) * scale, (0.5 + st.eating * 1.5) * scale, Math.atan2(h.ty, h.tx), 0, 6.3); ctx.fill();
+    ctx.globalAlpha = ga;
   }
 }
 
@@ -80,7 +94,7 @@ export const LADYBUG: SpeciesDef = {
   radii: [3.2, 5.0, 5.8, 5.4, 4.0],
   spacing: 3.2,
   speed: [14, 24],
-  gait: { wave: 0.03, lift: 0.1, pulse: 0.1, freq: 1.6 },
+  gait: { wave: 0, lift: 0, pulse: 0, freq: 1.6 },   // hard wing-cases: no wave, no body lift, no speed pulsing
   palettes: PALETTES,
   draw, drawFood,
 };
