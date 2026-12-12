@@ -42,6 +42,7 @@ export class Creature {
   t = 0; alpha = 0; offscreen = 0; stuck = 0; lastStartled = -99;
   hop = 0; forceMove = 0;   // whole-body hop; ripple the body in place
   lastShow = -99; lastShowKind = '';
+  turnPsi = 0; justRested = false;   // spot-turning species: the heading angle about the vertical axis; and "the last thing was a rest"
   turnK = 0; turnM = 0;   // turning round: body gathers up (K), its ends swap places over the top (M), then it unfolds
   curl = 0; curlT = 0; stretch = 0; stretchT = 0; headLift = 0; headLiftT = 0;
   eye = 1; eyeT = 1; blinkIn = 3; blinkT = 0; eyeOpen = 1; breath = 0; squash = 0; eating = 0; wow = 0; private wowAt = -2;
@@ -207,7 +208,7 @@ export class Creature {
   // ---------- action machine ----------
   start(a: Act, dur: number, data: any = {}) {
     this.prev = this.act; this.act = a; this.actT = 0; this.actDur = dur; this.data = data;
-    this.curlT = 0; this.stretchT = 0; this.headLiftT = 0; this.eyeT = 1; this.turnK = 0; this.turnM = 0;
+    this.curlT = 0; this.stretchT = 0; this.headLiftT = 0; this.eyeT = 1; this.turnK = 0; this.turnM = 0; this.turnPsi = 0;
     if (a === 'curl') { this.curlT = 0.75; this.eyeT = 0.3; }
     if (a === 'sleep') { this.curlT = 0.9; this.eyeT = 0; }
     if (a === 'inspect') this.headLiftT = 0.9;
@@ -300,16 +301,20 @@ export class Creature {
   /** Edge-only life: keep going the way it is heading, round the corners, up the walls and along the ceiling; only now and then turn round (the way a caterpillar does). */
   private chooseEdge(env: Env) {
     const fr = env.frame!, rnd = env.rnd, P = perim(fr), s = wrap(this.surf!.s, P);
+    const mo = this.sp.motion;
+    // walk, stop, walk, stop: a stop (short or long) after every walk, then a walk of its own length and pace
+    if (mo && !this.justRested) { this.justRested = true; this.goalS = null; this.pendingEdge = null; this.plan = null; this.start('idle', rnd() < mo.longRestP ? rr(rnd, mo.longRest[0], mo.longRest[1]) : rr(rnd, mo.rest[0], mo.rest[1])); return; }
+    if (mo) this.justRested = false;
     // every so often it does something you can read at a glance instead of just walking (never the same one twice running)
-    if (this.t - this.lastShow > 3 && rnd() < 0.85) {
+    if (this.t - this.lastShow > 3 && rnd() < (mo ? 0.1 : 0.85)) {
       const kinds = ['rear', 'lookaround', 'ball', 'sway', 'inch', 'sniff', 'bounce', 'stretch', 'wiggle', 'nod'].filter(x => x !== this.lastShowKind);
       const kind = kinds[Math.floor(rnd() * kinds.length)];
       this.lastShow = this.t; this.lastShowKind = kind; this.goalS = null; this.pendingEdge = null; this.plan = null;
       this.start('greet', rr(rnd, 1.8, 2.8), { kind }); return;
     }
     for (let k = 0; k < 6; k++) {
-      const way: 1 | -1 = (k === 0 && rnd() > 0.07) || (k > 0 && k % 2 === 0) ? this.dir : (-this.dir as 1 | -1);
-      const target = s + way * rr(rnd, 0.15, 0.6) * Math.max(fr.w, fr.h);
+      const way: 1 | -1 = (k === 0 && rnd() > (mo ? 0.25 : 0.07)) || (k > 0 && k % 2 === 0) ? this.dir : (-this.dir as 1 | -1);
+      const target = s + way * (mo ? rr(rnd, mo.step[0], mo.step[1]) * this.scale : rr(rnd, 0.15, 0.6) * Math.max(fr.w, fr.h));
       if (this.goTo(target, env, null, way)) return;
     }
     this.start('idle', 0.4);
@@ -360,7 +365,7 @@ export class Creature {
       if (!clear(d, len)) continue;
       this.goalS = target; this.pendingEdge = edge;
       const hurry = env.foods.some(f => f.landed) ? 1.5 : 1;
-      if (d !== this.dir && len > 3) { this.stat.turns++; this.start('turn', env.edgeOnly ? 2.4 : 1.8, { then: 'walk' }); this.data.flipped = false; }
+      if (d !== this.dir && len > 3) { this.stat.turns++; this.start('turn', this.sp.motion ? this.sp.motion.turnTime : env.edgeOnly ? 2.4 : 1.8, { then: 'walk' }); this.data.flipped = false; }
       else { this.newGait(env.rnd); this.start('walk', 120, { top: rr(env.rnd, this.sp.speed[0], this.sp.speed[1]) * this.scale * hurry * this.gaitF }); }
       return true;
     }
@@ -511,6 +516,22 @@ export class Creature {
       case 'turn': {
         // a caterpillar turns by gathering itself up, swinging the head back over its own body and unfolding the other way: nothing jumps
         this.speed *= 0.85;
+        if (this.sp.motion) {
+          // turning on the spot: it pivots about its vertical axis (the body keeps its thickness and roundness, nothing folds or flips over);
+          // the path's heading is swapped at the half-way point, when it is seen head-on
+          const f = Math.min(1, this.actT / this.actDur), sm = (x: number) => x * x * (3 - 2 * x);
+          if (f < 0.5) this.turnPsi = (Math.PI / 2) * sm(f / 0.5);
+          else {
+            if (!this.data.flipped) { this.data.flipped = true; if (!this.flip()) { this.goalS = null; this.pendingEdge = null; this.stat.blockedTurns++; } }
+            this.turnPsi = (Math.PI / 2) * (1 - sm((f - 0.5) / 0.5));
+          }
+          if (f >= 1) {
+            this.turnPsi = 0;
+            if (this.goalS !== null) { this.newGait(rnd); this.start('walk', 120, { top: rr(rnd, this.sp.speed[0], this.sp.speed[1]) * this.scale * this.gaitF }); }
+            else this.start('idle', 1);
+          }
+          break;
+        }
         const f = this.actT / this.actDur, KMAX = 0.72;
         const sm = (x: number) => x * x * (3 - 2 * x);
         this.headLiftT = 0.2; this.curlT = 0;
@@ -587,7 +608,7 @@ export class Creature {
       case 'look': case 'inspect': case 'stretch': default: {
         this.speed *= 0.85;
         if (this.act === 'stretch') { const f = this.actT / this.actDur; this.stretchT = f < 0.55 ? 0.18 : 0; this.headLiftT = f < 0.55 ? 0.4 : 0; }
-        if (this.actT >= this.actDur || (env.edgeOnly && this.actT > 0.25 && ['idle', 'look', 'inspect', 'curl', 'sleep', 'stretch'].includes(this.act))) this.choose(env);
+        if (this.actT >= this.actDur || (env.edgeOnly && !this.sp.motion && this.actT > 0.25 && ['idle', 'look', 'inspect', 'curl', 'sleep', 'stretch'].includes(this.act))) this.choose(env);
       }
     }
     // gait: the phase runs only while actually moving

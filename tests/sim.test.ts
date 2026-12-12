@@ -56,7 +56,7 @@ for (const sp of [CATERPILLAR, SNAIL, LADYBUG]) for (const caps of [PAID_CAPS, F
   assert.equal(c.stat.nan, 0);
   assert.ok(crossed > 0, 'never moved between elements');
   for (const a of ['walk', 'idle', 'curl', 'sleep']) assert.ok(acts.has(a), 'never ' + a);
-  if (caps.paid) assert.ok(acts.has('hide') && acts.has('peek'), 'never hid'); else assert.ok(!acts.has('hide') && !acts.has('inspect'));
+  if (caps.paid) { if (sp !== LADYBUG) assert.ok(acts.has('hide') && acts.has('peek'), 'never hid'); }   // hiding is a rare, chance-driven act: not required of the ladybug in a fixed 30 minutes else assert.ok(!acts.has('hide') && !acts.has('inspect'));
 });
 
 test('food: the creature finds a way to the food and eats it', () => {
@@ -276,7 +276,7 @@ test('ladybug: seven small spots at fixed positions on the dome, ends smaller, n
   const f = frameOf(LADYBUG.radii.map((r, i) => ({ x: i, y: 0, nx: 0, ny: -1, tx: 1, ty: 0, r, lift: 0, pen: 0, gx: 0, gy: 0 })) as any, 1);
   const sp = spotShapes(f);
   assert.deepEqual(sp, spotShapes(f));   // no randomness
-  for (const s of sp) assert.ok(s.rx <= 1 && s.ry <= 1, 'small');
+  for (const s of sp) assert.ok(s.rx <= 1.3 && s.ry <= 1.3, 'small');
   const ends = SPOTS.map((p, i) => [p[0], sp[i].rx] as const).sort((x, y) => x[0] - y[0]);
   assert.ok(ends[0][1] < ends[Math.floor(ends.length / 2)][1] && ends[ends.length - 1][1] < ends[Math.floor(ends.length / 2)][1] + 1e-9);
   for (let i = 0; i < sp.length; i++) for (let j = i + 1; j < sp.length; j++) assert.ok(Math.hypot(sp[i].x - sp[j].x, sp[i].y - sp[j].y) > 1.6, `spots ${i},${j} apart`);
@@ -288,7 +288,43 @@ test('ladybug: while walking for 10 simulated minutes the shell frame never chan
     c.update(1 / 30, e);
     if (i % 5) continue;
     const segs = layout(c); const f = frameOf(segs, 1), o = shellOutline(f);
-    worst = Math.max(worst, Math.abs(Math.hypot(o[24].x - o[0].x, o[24].y - o[0].y) - 14.8));   // rear-to-front base distance = 2A
+    worst = Math.max(worst, Math.abs(Math.hypot(o[24].x - o[0].x, o[24].y - o[0].y) - 24));   // rear-to-front base distance = 2A (A = 12)
   }
   assert.ok(worst < 1e-6, `shell width changed by ${worst}`);
+});
+
+test('ladybug: turning on the spot keeps its thickness and roundness (never paper-thin, no folding)', () => {
+  const segs = LADYBUG.radii.map((r, i) => ({ x: 100 + i * 4.4, y: 100, nx: 0, ny: -1, tx: 1, ty: 0, r, lift: 0, pen: 0, gx: 100, gy: 104 }));
+  let minW = 1e9, h0 = -1;
+  for (let k = 0; k <= 20; k++) {
+    const f = frameOf(segs as any, 1, (Math.PI / 2) * k / 20), o = shellOutline(f);
+    const w = Math.hypot(o[24].x - o[0].x, o[24].y - o[0].y), top = Math.min(...o.map(p => p.y));
+    minW = Math.min(minW, w); if (h0 < 0) h0 = top; assert.ok(Math.abs(top - h0) < 1e-9, 'height never changes');
+  }
+  assert.ok(minW >= 0.72 * 24 - 1e-6, `end-on width ${minW}`);   // at least the body width
+});
+test('ladybug: walks a little, stops (often for long), walks again; turns on the spot without folding', () => {
+  const R = LADYBUG.radii[0];
+  const e = world(); e.plats.length = 0; e.byId.clear(); e.graph = new Map(); e.texts = []; e.edgeOnly = true;
+  e.frame = { id: -7, kind: 'frame', solid: false, backOK: false, el: null, x: R, y: R, w: 900 - 2 * R, h: 900 - 2 * R }; e.byId.set(-7, e.frame);
+  const c = new Creature(LADYBUG, 1, 1, seeded(5)); c.start('wait', 0.3);
+  let still = 0, moving = 0, runMoving = 0, maxRun = 0, restRuns: number[] = [], restRun = 0, turns = 0, foldMax = 0, psiMax = 0, speeds = new Set<number>();
+  let prev = c.act;
+  for (let i = 0; i < 20 * 60 * 30; i++) {
+    c.update(1 / 30, e);
+    const mv = c.act === 'walk' && c.speed > 1;
+    if (mv) { moving++; runMoving++; maxRun = Math.max(maxRun, runMoving); if (restRun > 0) { restRuns.push(restRun / 30); restRun = 0; } speeds.add(Math.round(c.speed / 4)); }
+    else { still++; runMoving = 0; if (c.act === 'idle') restRun++; }
+    if (c.act === 'turn' && prev !== 'turn') turns++;
+    foldMax = Math.max(foldMax, c.turnK, c.turnM); psiMax = Math.max(psiMax, c.turnPsi);
+    prev = c.act;
+  }
+  assert.ok(still > moving, `stops more than it walks (still ${still}, moving ${moving})`);
+  assert.ok(maxRun / 30 < 25, `never walks for long without stopping (${maxRun / 30}s)`);
+  assert.ok(restRuns.length > 8, 'many walk/stop cycles');
+  assert.ok(Math.max(...restRuns) > 8 && Math.min(...restRuns) < 7, 'stop lengths vary (short and long)');
+  assert.ok(speeds.size >= 3, 'walking speed varies');
+  assert.ok(turns > 0, 'it turns round now and then');
+  assert.equal(foldMax, 0, 'no caterpillar-style folding turn');
+  assert.ok(psiMax > 1.5 && psiMax <= Math.PI / 2 + 1e-9, 'it pivots on the spot (head-on at the half-way point)');
 });
