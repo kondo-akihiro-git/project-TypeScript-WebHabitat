@@ -20,6 +20,7 @@ const h = { authorization: `Bearer ${tok.access_token}`, 'x-goog-api-version': '
 
 const up = await fetch(`https://www.googleapis.com/upload/chromewebstore/v1.1/items/${CWS_ITEM_ID}`, { method: 'PUT', headers: h, body: zip }).then(r => r.json());
 console.log('upload:', up.uploadState, JSON.stringify(up.itemError ?? []));
+if (up.uploadState !== 'SUCCESS') console.log('upload response:', JSON.stringify(up).slice(0, 800));
 if (up.uploadState !== 'SUCCESS') { console.error('アップロードに失敗しました'); process.exit(1); }
 
 const pub = await fetch(`https://www.googleapis.com/chromewebstore/v1.1/items/${CWS_ITEM_ID}/publish`, { method: 'POST', headers: h }).then(r => r.json());
