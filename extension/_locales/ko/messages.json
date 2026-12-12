@@ -23,14 +23,14 @@
  "planOwner": {
   "message": "관리자 유료"
  },
- "lang": {
-  "message": "언어"
- },
- "langAuto": {
-  "message": "브라우저와 동일"
- },
  "show": {
   "message": "애벌레 표시"
+ },
+ "show_snail": {
+  "message": "달팽이 표시"
+ },
+ "show_ladybug": {
+  "message": "무당벌레 표시"
  },
  "species": {
   "message": "생물"
@@ -124,9 +124,6 @@
  },
  "pal_matcha": {
   "message": "말차"
- },
- "pal_aka": {
-  "message": "빨강"
  },
  "pal_lemon": {
   "message": "레몬"

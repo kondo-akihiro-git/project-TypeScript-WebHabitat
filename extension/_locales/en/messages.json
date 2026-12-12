@@ -23,14 +23,14 @@
  "planOwner": {
   "message": "Admin Paid"
  },
- "lang": {
-  "message": "Language"
- },
- "langAuto": {
-  "message": "Same as browser"
- },
  "show": {
   "message": "Show caterpillar"
+ },
+ "show_snail": {
+  "message": "Show snail"
+ },
+ "show_ladybug": {
+  "message": "Show ladybug"
  },
  "species": {
   "message": "Creature"
@@ -124,9 +124,6 @@
  },
  "pal_matcha": {
   "message": "Matcha"
- },
- "pal_aka": {
-  "message": "Red"
  },
  "pal_lemon": {
   "message": "Lemon"

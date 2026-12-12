@@ -23,14 +23,14 @@
  "planOwner": {
   "message": "管理者 有料版"
  },
- "lang": {
-  "message": "言語"
- },
- "langAuto": {
-  "message": "ブラウザに合わせる"
- },
  "show": {
   "message": "いもむしを表示"
+ },
+ "show_snail": {
+  "message": "かたつむりを表示"
+ },
+ "show_ladybug": {
+  "message": "てんとうむしを表示"
  },
  "species": {
   "message": "生き物"
@@ -124,9 +124,6 @@
  },
  "pal_matcha": {
   "message": "まっちゃ"
- },
- "pal_aka": {
-  "message": "あか"
  },
  "pal_lemon": {
   "message": "レモン"

@@ -19,7 +19,7 @@ header h1{font-size:15px;margin:0;line-height:1.2}header small{color:var(--mut);
 .seg label{padding:5px 10px;border-radius:8px;cursor:pointer;font-size:12px;color:var(--mut);white-space:nowrap}
 .seg label{position:relative}.seg input{position:absolute;opacity:0;pointer-events:none}.seg input:checked+span{color:#fff}
 .seg label:has(input:checked){background:var(--g);color:#fff;font-weight:600}
-select{font:inherit;color:var(--fg);background-color:var(--chip);border:0;border-radius:9px;padding:7px 34px 7px 12px;max-width:160px;appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%236b7863' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 13px center}
+select{font:inherit;color:var(--fg);background-color:var(--chip);border:0;border-radius:9px;padding:7px 34px 7px 12px;width:150px;appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%236b7863' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 13px center}
 select:disabled{opacity:.45}
 .lock{font-size:10px;font-weight:600;color:var(--g2);background:var(--chip);border-radius:99px;padding:1px 7px;margin-left:6px}
 .actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
@@ -34,10 +34,9 @@ input[type=text]{width:100%;font:inherit;padding:9px 10px;border-radius:10px;bor
 </style></head><body>
 <header><div class="logo"><svg viewBox="0 0 48 48" width="34" height="34"><rect width="48" height="48" rx="11" fill="#5c9a3f"/><g transform="translate(24 26.5) scale(0.82) translate(-24 -24)"><g fill="#fff"><circle cx="9.5" cy="31" r="5"/><circle cx="17.5" cy="29" r="5.6"/><circle cx="26.5" cy="27.5" r="6"/><circle cx="35" cy="24" r="6.4"/><circle cx="38.5" cy="15.5" r="7"/></g><circle cx="36.8" cy="13.8" r="1.6" fill="#5c9a3f"/><path d="M42 9l3-4M37 8.6l-1-4" stroke="#fff" stroke-width="2" stroke-linecap="round"/></g></svg></div><div><h1 data-i18n="extName"></h1><small data-i18n="subtitle"></small></div><span class="badge free" id="plan"></span></header>
 <div class="card">
-  <div class="row"><div class="t"><span data-i18n="show"></span></div><input type="checkbox" class="sw" id="enabled"></div>
+  <div class="row"><div class="t"><span id="showLabel" data-i18n="show"></span></div><input type="checkbox" class="sw" id="enabled"></div>
 </div>
 <div class="card">
-  <div class="row"><span data-i18n="lang"></span><select id="lang"></select></div>
   <div class="row"><span data-i18n="species"></span><select id="species"></select></div>
   <div class="row"><span><span data-i18n="size"></span><span class="lock" data-paid data-i18n="paidTag"></span></span><select id="size" data-paid-input><option value="s" data-i18n="sizeS"></option><option value="m" data-i18n="sizeM"></option><option value="l" data-i18n="sizeL"></option></select></div>
   <div class="row"><span><span data-i18n="color"></span><span class="lock" data-paid data-i18n="paidTag"></span></span><select id="palette" data-paid-input></select></div>
@@ -52,5 +51,6 @@ input[type=text]{width:100%;font:inherit;padding:9px 10px;border-radius:10px;bor
   <div style="margin-top:12px"><button id="buy" data-i18n="buy" style="width:100%"></button></div></div>
   <div id="licmsg" style="font-size:12px;color:var(--mut);margin-top:6px"></div>
 </details>
+<div class="card"><div class="row"><span>🌐 言語 / Language</span><select id="lang"></select></div></div>
 <div class="foot"><a href="#" id="opts" data-i18n="support"></a></div>
 <script src="popup.js"></script></body></html>
