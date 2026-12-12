@@ -350,7 +350,7 @@ export class Creature {
     if (mo) this.justRested = false;
     // every so often it does something you can read at a glance instead of just walking (never the same one twice running)
     if (this.t - this.lastShow > 3 && rnd() < (mo ? 0.1 : 0.85)) {
-      const kinds = ['rear', 'lookaround', 'ball', 'sway', 'inch', 'sniff', 'bounce', 'stretch', 'wiggle', 'nod'].filter(x => x !== this.lastShowKind);
+      const kinds = ['rear', 'lookaround', 'ball', 'sway', 'inch', 'sniff', 'bounce', 'stretch', 'wiggle', 'nod'].filter(x => x !== this.lastShowKind && (x !== 'bounce' || this.onFloor()));
       const kind = kinds[Math.floor(rnd() * kinds.length)];
       this.lastShow = this.t; this.lastShowKind = kind; this.goalS = null; this.pendingEdge = null; this.plan = null;
       this.start('greet', rr(rnd, 1.8, 2.8), { kind }); return;
@@ -432,7 +432,16 @@ export class Creature {
   }
 
   /** Ways off this surface: the prebuilt graph plus links to/from the window frame (which moves with scrolling, so it is computed now). */
-  edgesFrom(p: Platform, env: Env): Edge[] {
+  edgesFrom(p: Platform, env: Env): Edge[] { return this.edgesAll(p, env).filter(e => !this.leavesUpward(e)); }
+  /** Gravity: from a wall or a ceiling it never reaches (jumps) up across a gap; it may only go sideways or down (a thread, a drop). From a floor a short step up is fine. */
+  leavesUpward(e: Edge) {
+    if (e.type === 'drop' || e.len <= 6) return false;
+    const a = perimPoint(e.from, e.fs, this.R), b = perimPoint(e.to, e.ts, this.R);
+    return a.ny > -0.7 && b.y < a.y - 6;
+  }
+  /** Standing on a floor (the top of something, normal pointing up): the only place it may hop. */
+  onFloor() { return this.mode === 'surface' && !!this.surf && this.head.ny < -0.7; }
+  private edgesAll(p: Platform, env: Env): Edge[] {
     const reach = Math.max(18, this.bodyLen * 0.8);   // the window edge is a big, easy target: it can stretch a bit further for it
     const out = (env.graph.get(p.id) ?? []).filter(e => (!env.claimed.has(e.to.id) || e.to.id === p.id) && (e.type === 'drop' || this.allowed(e.to, e.ts, env)));
     const fr = env.frame; if (!fr) return out;
@@ -502,6 +511,7 @@ export class Creature {
   private takeEdge(e: Edge, env: Env) {
     this.lastPid = e.from.id;
     if (e.type === 'drop') { this.letGo(); this.fall!.vy = 10; return; }
+    if (this.leavesUpward(e)) { this.plan = null; this.goalS = null; this.start('idle', 1); return; }   // stale plan: never up off a wall or ceiling
     const a = perimPoint(e.from, e.fs, this.R), b = perimPoint(e.to, e.ts, this.R);
     if (Math.hypot(b.x - a.x, b.y - a.y) > Math.max(e.len, 10) * 1.6 + this.bodyLen * 0.6 || !this.allowed(e.to, e.ts, env)) { this.start('idle', 1); return; }   // stale (things moved)
     this.mode = 'bridge'; this.surf = null;
@@ -642,6 +652,7 @@ export class Creature {
         if (k === 'nod') this.headLiftT = Math.sin(this.actT * 7) > 0 ? 1.3 : 0.1;
         else if (k === 'wave') { this.headLiftT = 1.5; this.lookT = { x: 1.3 * Math.sin(this.actT * 8), y: -0.3 }; this.lookIn = 1; }
         else if (k === 'stretch') { this.stretchT = f < 0.6 ? 0.35 : 0; this.headLiftT = 1.1; }
+        else if (k === 'bounce' && !this.onFloor()) { this.headLiftT = 1.3; }   // a hop only on a floor; on a wall or ceiling it just nods
         else if (k === 'bounce') { this.hop = 2.2 * Math.abs(Math.sin(this.actT * 5.5)) * clamp((1 - f) / 0.12, 0, 1) * clamp(f / 0.05, 0, 1); this.headLiftT = 0.6; }
         else if (k === 'curl') { this.curlT = f < 0.55 ? 0.8 : 0; this.headLiftT = 0.8; }
         else if (k === 'wiggle') { this.forceMove = 1; this.headLiftT = 0.5; this.lookT = { x: Math.sin(this.actT * 12), y: 0 }; this.lookIn = 1; }
@@ -664,6 +675,7 @@ export class Creature {
     // gait: the phase runs only while actually moving
     const moving = (this.act === 'walk' || this.act === 'cross') ? Math.min(1, this.speed / (6 * this.scale)) : this.forceMove;
     this.forceMove = 0; if (this.act !== 'greet') this.hop *= 0.6;
+    if (!this.onFloor()) this.hop = 0;   // never off the ground on a wall, a ceiling or in the air
     this.walkAmt += (moving - this.walkAmt) * Math.min(1, dt * 4);
     if (this.walkAmt > 0.02) this.phase += g.freq * this.gaitF * 6.283 * dt * (0.6 + 0.4 * this.walkAmt);
     if (this.act !== 'hide' && this.act !== 'hidden' && this.act !== 'peek' && this.act !== 'emerge') { this.u += (0 - this.u) * Math.min(1, dt * 4); if (this.u < 0.01) this.occluder = null; }
@@ -794,7 +806,7 @@ export class Creature {
     const h = this.head;
     this.lookT = { x: clamp((px - h.x) / 160, -1, 1), y: clamp((py - h.y) / 160, -1, 1) }; this.lookIn = 2.5;
     if (!near) return;     // far away: just a glance
-    const kinds = ['nod', 'wave', 'stretch', 'bounce', 'ball', 'wiggle', 'sway', 'rear', 'inch'];
+    const kinds = ['nod', 'wave', 'stretch', 'bounce', 'ball', 'wiggle', 'sway', 'rear', 'inch'].filter(x => x !== 'bounce' || this.onFloor());
     const prevKind = this.data?.kind; let k = kinds[Math.floor(rnd() * kinds.length)]; if (k === prevKind) k = kinds[(kinds.indexOf(k) + 1) % kinds.length];
     this.goalS = null; this.pendingEdge = null; this.plan = null; this.lastShow = this.t; this.lastShowKind = k;
     this.start('greet', rr(rnd, 1.8, 2.8), { kind: k });

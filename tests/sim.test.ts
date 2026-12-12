@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Creature, type Env } from '../src/creature/creature';
 import { buildGraph } from '../src/world/graph';
-import { perimPoint, perim, remapS, wrap } from '../src/world/geom';
+import { perimPoint, perim, remapS, wrap, sOf } from '../src/world/geom';
 import { CATERPILLAR } from '../src/species/caterpillar';
 import { SNAIL } from '../src/species/snail';
 import { LADYBUG } from '../src/species/ladybug';
@@ -410,4 +410,67 @@ test('ladybug upside down: legs wave in the air; mirrored lifts keep the body of
   const reach = (ls: number[][]) => Math.max(...ls.slice(0, 6).map(l => Math.abs(l[2] - l[0])));   // the six legs are the first six strokes
   let ru = 0, rb = 0; for (let ph = 0; ph < 6.3; ph += 0.35) { ru = Math.max(ru, reach(mk(0, ph))); rb = Math.max(rb, reach(mk(1, ph))); }
   assert.ok(rb > ru, `wider leg swings when it is on its back (${rb} vs ${ru})`);
+});
+
+// ---- gravity: hops only on a floor; on a wall or a ceiling nothing leaves the surface upward; a fall is straight down onto a floor ----
+function edgeWorld(sp: typeof CATERPILLAR) {
+  const R = sp.radii[0];
+  const e = world(); e.plats.length = 0; e.byId.clear(); e.graph = new Map(); e.texts = []; e.edgeOnly = true; e.avoid = [];
+  e.frame = { id: -7, kind: 'frame', solid: false, backOK: false, el: null, x: R, y: R, w: 900 - 2 * R, h: 900 - 2 * R }; e.byId.set(-7, e.frame);
+  return e;
+}
+for (const sp of [CATERPILLAR, SNAIL, LADYBUG]) test(`gravity: ${sp.id} never hops, and never shows a hop greeting, off the floor (30 min page + 30 min window edge)`, () => {
+  let offFloorFrames = 0, hopsOnFloor = 0, bounceOff = 0, bounceOn = 0;
+  for (const mode of ['page', 'edge']) for (const sd of [3, 7]) {
+    const e = mode === 'page' ? world(PAID_CAPS) : edgeWorld(sp); e.rnd = seeded(sd + 1);
+    const c = new Creature(sp, 1, 1, seeded(sd)); if (mode === 'edge') c.start('wait', 0.3); else assert.ok(c.descend(e));
+    for (let i = 0; i < 30 * 60 * 30; i++) {
+      c.update(1 / 30, e); if (mode === 'page' && c.act === 'wait' && c.actT > 2) c.descend(e);
+      if (c.act === 'greet' && c.data.kind === 'bounce') { if (c.onFloor()) bounceOn++; else bounceOff++; }
+      if (!c.onFloor()) { offFloorFrames++; assert.equal(c.hop, 0, `hop off the floor (${c.act}, ny=${c.head.ny})`); } else if (c.hop > 0.05) hopsOnFloor++;
+    }
+  }
+  assert.equal(bounceOff, 0, 'no hop greeting on a wall, a ceiling or in the air');
+  assert.ok(offFloorFrames > 1000, 'it does spend time off the floor');
+});
+test('gravity: a hop greeting forced on a ceiling or a wall is only a nod; on a floor it hops', () => {
+  for (const sp of [CATERPILLAR, SNAIL, LADYBUG]) {
+    const e = edgeWorld(sp), c = new Creature(sp, 1, 1, seeded(5)); e.rnd = seeded(6); c.start('wait', 0.3);
+    const seen = { floor: 0, ceil: 0, wall: 0 };
+    for (let i = 0; i < 40 * 60 * 30 && (!seen.floor || !seen.ceil || !seen.wall); i++) {
+      c.update(1 / 30, e);
+      if (c.act !== 'walk' || c.mode !== 'surface') continue;
+      const where = c.head.ny < -0.9 ? 'floor' : c.head.ny > 0.9 ? 'ceil' : Math.abs(c.head.ny) < 0.1 ? 'wall' : '';
+      if (!where || (seen as any)[where]) continue; (seen as any)[where]++;
+      c.goalS = null; c.start('greet', 2.5, { kind: 'bounce' });
+      let hopMax = 0, offMax = 0; const g0 = layout(c);
+      for (let k = 0; k < 75; k++) { c.update(1 / 30, e); hopMax = Math.max(hopMax, c.hop); const sg = layout(c); for (const s of sg) offMax = Math.max(offMax, (s.x - s.gx) * s.nx + (s.y - s.gy) * s.ny - s.r); }
+      void g0;
+      if (where === 'floor') assert.ok(hopMax > 1, `${sp.id}: hops on a floor`); else { assert.equal(hopMax, 0, `${sp.id}: no hop on a ${where}`); assert.ok(offMax < 3.4 * sp.radii[0], `${sp.id}: stays on the ${where} (${offMax})`); }
+    }
+    assert.ok(seen.floor && seen.ceil && seen.wall, `${sp.id}: met a floor, a wall and a ceiling`);
+  }
+});
+test('gravity: a fall is straight down (no sideways speed) and ends on a floor', () => {
+  for (const sp of [CATERPILLAR, SNAIL, LADYBUG]) {
+    const e = edgeWorld(sp); e.rnd = seeded(9); const c = new Creature(sp, 1, 1, seeded(3)); c.start('wait', 0.3);
+    let falls = 0, px = 0, py = 0, was = false;
+    for (let i = 0; i < 60 * 60 * 30 && falls < 3; i++) {
+      c.update(1 / 30, e);
+      if (c.act === 'drop') { if (was) { assert.ok(Math.abs(c.head.x - px) < 1e-9, 'no sideways motion in a fall'); assert.ok(c.head.y >= py - 1e-9, 'only downward'); } px = c.head.x; py = c.head.y; was = true; }
+      else if (was) { was = false; falls++; assert.ok(c.onFloor() || c.act === 'wait', `${sp.id}: lands on a floor (${c.act}, ny=${c.head.ny})`); }
+    }
+    assert.ok(falls > 0, `${sp.id}: fell at least once`);
+  }
+});
+test('gravity: no reaching up across a gap from a wall or a ceiling (a short step up from a floor is fine)', () => {
+  const c = new Creature(CATERPILLAR, 1, 1, seeded(1));
+  const A = P(1, 100, 100, 200, 100), B = P(2, 100, 20, 200, 60);   // B lies above A
+  const at = (p: Platform, x: number, y: number) => sOf(p, x, y);
+  const mk = (from: Platform, fs: number, to: Platform, ts: number, type: 'bridge' | 'drop' = 'bridge') => ({ type, from, fs, to, ts, len: 20 } as any);
+  assert.equal(c.leavesUpward(mk(A, at(A, 150, 100), B, at(B, 150, 80))), false, 'from a floor: a step up is allowed');
+  assert.equal(c.leavesUpward(mk(A, at(A, 150, 200), B, at(B, 150, 80))), true, 'from a ceiling: never up');
+  assert.equal(c.leavesUpward(mk(A, at(A, 100, 150), B, at(B, 150, 80))), true, 'from a wall: never up');
+  assert.equal(c.leavesUpward(mk(B, at(B, 150, 80), A, at(A, 150, 100))), false, 'going down is fine');
+  assert.equal(c.leavesUpward(mk(A, at(A, 150, 200), B, at(B, 150, 80), 'drop')), false, 'a drop is a fall, handled on its own');
 });
