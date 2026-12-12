@@ -256,7 +256,7 @@ test('food: it crawls the shorter way round, even when the food is behind its he
 });
 
 // ---- ladybug: hard wing-cases, never rippling ----
-import { LADYBUG, SPOTS, frameOf, shellOutline, spotShapes } from '../src/species/ladybug';
+import { LADYBUG, SPOTS, LEGS, legSwing, frameOf, shellOutline, spotShapes } from '../src/species/ladybug';
 import { layout } from '../src/renderer/render';
 test('ladybug: the shell is rigid (nothing that ripples a caterpillar body can reach it)', () => {
   assert.deepEqual([LADYBUG.gait.wave, LADYBUG.gait.lift, LADYBUG.gait.pulse], [0, 0, 0]);   // no wave, no lift, no speed pulsing
@@ -328,4 +328,43 @@ test('ladybug: walks a little, stops (often for long), walks again; turns on the
   assert.ok(turns > 0, 'it turns round now and then');
   assert.equal(foldMax, 0, 'no caterpillar-style folding turn');
   assert.ok(psiMax > 1.5 && psiMax <= Math.PI / 2 + 1e-9, 'it pivots on the spot (head-on at the half-way point)');
+});
+
+// ---- ladybug 3rd pass: round dome, half-buried head, six legs in tripods, whole-body turning ----
+function drawLog(psi: number, walk: number, phase: number) {
+  const segs = LADYBUG.radii.map((r, i) => ({ x: 100 + i * 4.4, y: 100, nx: 0, ny: -1, tx: 1, ty: 0, r, lift: 0, pen: 0, gx: 100, gy: 104 }));
+  const calls: string[] = [], ell: number[][] = []; let px = 0, py = 0, lines: number[][] = [];
+  const ctx: any = new Proxy({}, { get: (_, k) => k === 'ellipse' ? (...a: number[]) => { ell.push(a); calls.push('ellipse'); } : k === 'moveTo' ? (x: number, y: number) => { px = x; py = y; } : k === 'lineTo' ? (x: number, y: number) => { if (calls[calls.length - 1] !== 'poly') lines.push([px, py, x, y]); } : () => {}, set: () => true });
+  LADYBUG.draw(ctx, segs as any, { phase, walk, eating: 0, eye: 1, look: { x: 0, y: 0 }, ant: [0, 0], turn: psi } as any, LADYBUG.palettes[0], 1);
+  return { ell, lines };
+}
+test('ladybug: the shell is a round dome with a curved underside (never a flat straight base)', () => {
+  const f = frameOf(LADYBUG.radii.map((r, i) => ({ x: i, y: 0, nx: 0, ny: -1, tx: 1, ty: 0, r, lift: 0, pen: 0, gx: 0, gy: 0 })) as any, 1);
+  const o = shellOutline(f), baseY = o[0].y;   // y grows downward; the base line is the rear-to-front chord
+  assert.ok(Math.max(...o.map(p => p.y)) > baseY + 1, 'underside dips below the base line');
+  assert.ok(baseY - Math.min(...o.map(p => p.y)) >= 11, 'tall dome');
+});
+test('ladybug: the head is half buried under the shell front and only peeks out', () => {
+  const { ell } = drawLog(0, 0, 0);
+  const head = ell.find(a => a[2] >= 3 && a[2] <= 3.6)!, shellFront = 100 + 4.4 * 2 - 7.0 * 0 + 12;   // x of the front base of the shell
+  assert.ok(head, 'head ellipse');
+  const mid = head[0], r = head[2];
+  assert.ok(mid < shellFront && mid + r > shellFront, 'head centre is under the shell and its nose sticks out');
+});
+test('ladybug: six legs in two tripods that step in turn', () => {
+  assert.equal(LEGS.length, 6);
+  assert.equal(LEGS.filter(l => l.tri === 0).length, 3); assert.equal(LEGS.filter(l => l.tri === 1).length, 3);
+  assert.equal(LEGS.filter(l => l.far).length, 3);
+  for (const ph of [0.3, 1.1, 2.5]) assert.ok(Math.abs(legSwing(ph, 1, 0) + legSwing(ph, 1, 1)) < 1e-9, 'opposite phases');
+  const a = drawLog(0, 1, 1.0).lines.filter(l => Math.hypot(l[2] - l[0], l[3] - l[1]) < 5);
+  assert.ok(a.length >= 6, 'six leg strokes');
+  for (const l of a.slice(0, 6)) assert.ok(l[3] - l[1] < 4.5, 'legs are short: mostly hidden under the shell');
+});
+test('ladybug: while turning, the head and legs follow the same frame as the shell (no face-only motion)', () => {
+  for (const psi of [0, 0.5, 1.0, 1.4, Math.PI / 2]) {
+    const { ell } = drawLog(psi, 0, 0);
+    for (const e of ell) assert.ok(Number.isFinite(e[0]) && Number.isFinite(e[1]) && e[2] >= 0 && e[3] >= 0, `finite, non-negative radii at psi=${psi}`);
+  }
+  const side = drawLog(0, 0, 0).ell.find(a => a[2] >= 3 && a[2] <= 3.6)![0], head = drawLog(Math.PI / 2, 0, 0).ell.find(a => a[2] >= 3 && a[2] <= 3.6)![0];
+  assert.ok(Math.abs(head - 100 - 8.8) < Math.abs(side - 100 - 8.8), 'head swings in to the body axis with the body');
 });

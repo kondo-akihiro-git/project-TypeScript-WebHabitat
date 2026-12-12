@@ -14,10 +14,11 @@ const PALETTES: Palette[] = [
 // A ladybug's body is hard wing-cases: it moves, tilts and steps, but never ripples or stretches. So the shell is drawn
 // from ONE frame (the middle segment: where it sits and which way it faces) with a fixed shape, and ignores every other
 // segment's radius / lift / wave. Local coords: u = forward, v = up off the surface, in units of `scale`.
-const A = 12, H = 9.6;                  // half length and height of the side-view dome (the round bulge: bigger than the first version, so it holds its own against the face)
+const A = 12, H = 11.6;                  // half length and height of the side-view dome (the round bulge: bigger than the first version, so it holds its own against the face)
 const BW = 0.72 * A;                    // half width of the body: while it turns on the spot it is seen end-on at this width, never paper-thin
-const HEAD_U = 13.6;                    // head centre along the body
-const LEG_V = 2.4;                      // the body rides on its legs: the dome's base is this high
+const HEAD_U = 11.6;                    // head centre along the body: inside the shell's length, so it is half buried under the front edge and only peeks out ahead
+const LEG_V = 3.4;                      // the body rides on its legs: the dome's base is this high
+const BELLY = 1.7;                      // the underside is a shallow curve (never a flat straight line): it dips this far below the base line
 /** Seven spots (the common Japanese 七星 pattern), fixed positions on the dome seen from the side:
  *  [angle along the dome from the rear 0..180, fraction of the way up the dome surface, size]. Ends are smaller. */
 export const SPOTS: ReadonlyArray<readonly [number, number, number]> = [
@@ -40,8 +41,16 @@ const shellK = (f: Frame) => Math.sqrt((A * Math.cos(f.psi)) ** 2 + (BW * Math.s
 export function shellOutline(f: Frame): { x: number; y: number }[] {
   const pts = [], K = shellK(f);
   for (let i = 0; i <= 24; i++) { const a = Math.PI * i / 24; pts.push({ x: f.x + f.tx * (-Math.cos(a) * A * K) * f.k + f.nx * (LEG_V + Math.sin(a) * H) * f.k, y: f.y + f.ty * (-Math.cos(a) * A * K) * f.k + f.ny * (LEG_V + Math.sin(a) * H) * f.k }); }
+  for (let i = 1; i < 24; i++) { const a = Math.PI * (1 - i / 24); pts.push({ x: f.x + f.tx * (-Math.cos(a) * A * K) * f.k + f.nx * (LEG_V - Math.sin(a) * BELLY) * f.k, y: f.y + f.ty * (-Math.cos(a) * A * K) * f.k + f.ny * (LEG_V - Math.sin(a) * BELLY) * f.k }); }   // belly curve, front -> rear
   return pts;
 }
+/** Six legs (three pairs): u along the body, far-side flag, tripod (0/1). Tripods step in turn: near-front, far-middle, near-rear | far-front, near-middle, far-rear. */
+export const LEGS: ReadonlyArray<{ u: number; far: boolean; tri: 0 | 1 }> = [
+  { u: -5.6, far: false, tri: 0 }, { u: 0, far: false, tri: 1 }, { u: 5.6, far: false, tri: 0 },
+  { u: -4.4, far: true, tri: 1 }, { u: 1.2, far: true, tri: 0 }, { u: 6.8, far: true, tri: 1 },
+];
+/** foot swing (-1..1) of a leg: the two tripods are half a stride apart */
+export const legSwing = (phase: number, walk: number, tri: 0 | 1) => Math.sin(phase + tri * Math.PI) * walk;
 /** Spot centres and (along, across) radii in world coords: they follow the dome's curve and are squeezed toward the ends. */
 export function spotShapes(f: Frame) {
   const K = shellK(f);
@@ -55,37 +64,42 @@ export function spotShapes(f: Frame) {
 function draw(ctx: CanvasRenderingContext2D, segs: Seg[], st: DrawState, pal: Palette, scale: number) {
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   const f = frameOf(segs, scale, st.turn ?? 0), pt = (u: number, v: number) => at(f, u, v), rot = Math.atan2(f.ty, f.tx);
-  // legs: three on the near side, stepping (only the feet move; the body does not)
-  ctx.strokeStyle = pal.dark; ctx.lineWidth = 1.8 * scale;
-  for (let k = 0; k < 3; k++) {
-    const u = -5.4 + k * 5.4, sw = Math.sin(st.phase * 1.0 + k * 2.1) * st.walk;
-    const top = pt(u, LEG_V), foot = pt(u + sw * 2.0, Math.max(0, sw > 0 ? sw * 0.8 : 0));
+  // legs: six, mostly tucked under the shell (only the feet show), stepping three at a time; only the feet move, the body does not
+  ctx.strokeStyle = pal.dark; ctx.lineWidth = 1.5 * scale;
+  for (const L of LEGS) {
+    const sw = legSwing(st.phase, st.walk, L.tri), u = L.u + (L.far ? 0.6 : 0);
+    const top = pt(u, LEG_V - 0.6), foot = pt(u + sw * 1.8, Math.max(0, sw > 0 ? sw * 0.7 : 0));
     ctx.beginPath(); ctx.moveTo(top.x, top.y); ctx.lineTo(foot.x, foot.y); ctx.stroke();
   }
+  // head: half buried in the front of the shell (drawn first, the shell covers its back half); seen head-on it is drawn over the shell instead
+  const wowK = st.wow ?? 0, dip = st.eating * 1.4, headOn = Math.cos(f.psi) < 0.35;
+  const hc = pt(HEAD_U, LEG_V + 1.6 - dip);
+  const drawHead = () => {
+    ctx.fillStyle = pal.dark; ctx.beginPath(); ctx.ellipse(hc.x, hc.y, 3.4 * scale, 3.0 * scale, rot, 0, 6.3); ctx.fill();
+    for (let k = 0; k < 2; k++) {   // short thin club-tipped antennae
+      const b = pt(HEAD_U + 1.8, LEG_V + 3.6 - dip), a = 0.9 + k * 0.4 + st.ant[k] * 0.25;
+      const e = pt(HEAD_U + 1.8 + Math.cos(a) * 1.6, LEG_V + 3.6 - dip + Math.sin(a) * 1.6);
+      ctx.strokeStyle = pal.dark; ctx.lineWidth = 0.6 * scale; ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(e.x, e.y); ctx.stroke();
+      ctx.beginPath(); ctx.arc(e.x, e.y, 0.55 * scale, 0, 6.3); ctx.fillStyle = pal.dark; ctx.fill();
+    }
+    const ey = pt(HEAD_U + 1.7 + st.look.x * 0.3, LEG_V + 2.2 - dip);
+    ctx.fillStyle = pal.body; ctx.beginPath(); ctx.ellipse(ey.x, ey.y, (0.95 + wowK * 0.5) * scale, (0.95 + wowK * 0.5) * scale * (0.3 + st.eye * 0.7), rot, 0, 6.3); ctx.fill();
+    if (st.eating > 0.05) { const m = pt(HEAD_U + 3.0, LEG_V + 0.9 - dip); ctx.beginPath(); ctx.ellipse(m.x, m.y, (0.6 + st.eating * 1.2) * scale, (0.6 + st.eating * 1.5) * scale, 0, 0, 6.3); ctx.fill(); }
+  };
+  if (!headOn) drawHead();
   // shell: the fixed dome
   const o = shellOutline(f);
   ctx.fillStyle = pal.body; ctx.strokeStyle = pal.line; ctx.lineWidth = 1.5 * scale;
   ctx.beginPath(); ctx.moveTo(o[0].x, o[0].y); for (let i = 1; i < o.length; i++) ctx.lineTo(o[i].x, o[i].y); ctx.closePath(); ctx.fill(); ctx.stroke();
   ctx.fillStyle = pal.dark;
   for (const s of spotShapes(f)) { ctx.beginPath(); ctx.ellipse(s.x, s.y, s.rx, s.ry, s.rot, 0, 6.2832); ctx.fill(); }
-  // head: a small dark round head in front; two short thin antennae (kept small so it never reads as a beetle's horn); one eye
-  const wowK = st.wow ?? 0, dip = st.eating * 1.6;
-  const hc = pt(HEAD_U, LEG_V + 2.4 - dip);
-  for (let k = 0; k < 2; k++) {
-    const b = pt(HEAD_U + 1.6, LEG_V + 4.4 - dip), a = 0.9 + k * 0.4 + st.ant[k] * 0.25;
-    const e = pt(HEAD_U + 1.6 + Math.cos(a) * 1.9, LEG_V + 4.4 - dip + Math.sin(a) * 1.9);
-    ctx.strokeStyle = pal.dark; ctx.lineWidth = 0.6 * scale; ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(e.x, e.y); ctx.stroke();
-  }
-  ctx.fillStyle = pal.dark; ctx.beginPath(); ctx.ellipse(hc.x, hc.y, 3.6 * scale, 3.2 * scale, rot, 0, 6.3); ctx.fill();
-  const ey = pt(HEAD_U + 1.0 + st.look.x * 0.3, LEG_V + 3.2 - dip);
-  ctx.fillStyle = pal.body; ctx.beginPath(); ctx.ellipse(ey.x, ey.y, (1.05 + wowK * 0.5) * scale, (1.05 + wowK * 0.5) * scale * (0.3 + st.eye * 0.7), rot, 0, 6.3); ctx.fill();
-  if (st.eating > 0.05) { const m = pt(HEAD_U + 3.4, LEG_V + 1.5 - dip); ctx.beginPath(); ctx.ellipse(m.x, m.y, (0.6 + st.eating * 1.2) * scale, (0.6 + st.eating * 1.5) * scale, 0, 0, 6.3); ctx.fill(); }
+  if (headOn) drawHead();
   // burst lines when delighted: up and forward of the head, none below
   if (wowK > 0.05) {
     ctx.strokeStyle = pal.dark; ctx.lineWidth = 2.1 * scale; const ga = ctx.globalAlpha; ctx.globalAlpha = ga * Math.min(1, wowK * 1.6);
     for (let k = 0; k < 3; k++) {
       const an = 0.55 + k * 0.5, ca = Math.cos(an), sa = Math.sin(an), r0 = 7.4 + wowK * 0.7, r1 = r0 + 3.4 + 1.1 * wowK;
-      const p0 = pt(HEAD_U + ca * r0, LEG_V + 2.4 + sa * r0), p1 = pt(HEAD_U + ca * r1, LEG_V + 2.4 + sa * r1);
+      const p0 = pt(HEAD_U + 2 + ca * r0, LEG_V + 3 + sa * r0), p1 = pt(HEAD_U + 2 + ca * r1, LEG_V + 3 + sa * r1);
       ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
     }
     ctx.globalAlpha = ga;
