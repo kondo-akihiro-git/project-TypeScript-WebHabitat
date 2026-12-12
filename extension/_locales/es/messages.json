@@ -20,6 +20,9 @@
  "planPaid": {
   "message": "De pago"
  },
+ "planOwner": {
+  "message": "Admin de pago"
+ },
  "show": {
   "message": "Mostrar la oruga"
  },

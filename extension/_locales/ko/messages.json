@@ -20,6 +20,9 @@
  "planPaid": {
   "message": "유료"
  },
+ "planOwner": {
+  "message": "관리자 유료"
+ },
  "show": {
   "message": "애벌레 표시"
  },

@@ -4,7 +4,7 @@ import { execSync } from 'node:child_process';
 const common = { bundle: true, target: 'chrome110', logLevel: 'warning', format: 'iife' };
 async function bundle(outdir, test, ownerKey = '') {
   rmSync(outdir + '/dist', { recursive: true, force: true }); mkdirSync(outdir + '/dist', { recursive: true });
-  const define = { __TEST__: String(test), __OWNER_KEY__: JSON.stringify(ownerKey) };
+  const define = { __TEST__: String(test), __OWNER_KEY__: JSON.stringify(ownerKey), __OWNER__: String(!!ownerKey) };
   await build({ ...common, define, minify: !test, entryPoints: { content: 'src/content/index.ts', background: 'src/background/sw.ts', popup: 'src/popup/popup.ts' }, outdir: outdir + '/dist' });
   cpSync('src/popup/popup.html', outdir + '/dist/popup.html');
   cpSync('src/popup/demo.html', outdir + '/dist/demo.html');
@@ -26,7 +26,7 @@ if (process.env.OWNER_KEY) {
   cpSync('extension/icons', 'release-owner/ext/icons', { recursive: true });
   await bundle('release-owner/ext', false, process.env.OWNER_KEY);
   const o = JSON.parse(readFileSync('extension/manifest.json', 'utf8'));
-  o.name = baseName + ' (owner)'; o.host_permissions = [...(o.host_permissions || []), '<all_urls>']; o.content_scripts = [{ matches: ['<all_urls>'], js: ['dist/content.js'], run_at: 'document_idle' }];
+  o.host_permissions = [...(o.host_permissions || []), '<all_urls>']; o.content_scripts = [{ matches: ['<all_urls>'], js: ['dist/content.js'], run_at: 'document_idle' }];
   writeFileSync('release-owner/ext/manifest.json', JSON.stringify(o, null, 1));
 }
 if (process.argv.includes('--zip')) { mkdirSync('release', { recursive: true }); rmSync('release/web-habitat.zip', { force: true }); execSync('cd extension && zip -qr ../release/web-habitat.zip manifest.json dist icons _locales', { stdio: 'inherit' }); }

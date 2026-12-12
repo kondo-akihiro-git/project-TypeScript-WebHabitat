@@ -20,6 +20,9 @@
  "planPaid": {
   "message": "有料版"
  },
+ "planOwner": {
+  "message": "管理者 有料版"
+ },
  "show": {
   "message": "いもむしを表示"
  },
