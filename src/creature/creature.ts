@@ -209,19 +209,26 @@ export class Creature {
 
   /** Walking along a ceiling: now and then, rarely, it loses its grip and drops (always onto something below it). */
   private maybeFall(dt: number, env: Env) {
-    if (this.act !== 'walk' || this.mode !== 'surface' || !this.surf || this.alpha < 1 || this.head.ny < 0.7 || this.t - this.lastTumble < 90) return;
+    if (this.act !== 'walk' || this.t - this.lastTumble < 60) return;
     this.fr = (Math.imul(this.fr || this.seed | 1, 1664525) + 1013904223) >>> 0;   // its own dice, so the rest of its life is not disturbed
-    if (this.fr / 4294967296 > dt / 150) return;   // about once in 150 s of walking on a ceiling
+    if (this.fr / 4294967296 > dt / 100) return;   // about once in 100 s of walking on a ceiling
+    this.startFall(env);
+  }
+  /** Let go of the ceiling and drop (onto its back). False when it cannot: not on a ceiling, nothing below to land on, or busy. */
+  startFall(env: Env): boolean {
+    if (this.mode !== 'surface' || !this.surf || this.alpha < 1 || this.head.ny < 0.7 || !this.sp.tumble) return false;
+    if (['hide', 'hidden', 'peek', 'emerge', 'eat', 'drop', 'tumble', 'wait', 'fade', 'cross', 'turn'].includes(this.act)) return false;
     const h = this.head, fr = env.frame, Hs = (this.sp.height ?? 2 * Math.max(...this.sp.radii)) * this.scale;
     const floorOk = !!fr && h.x > fr.x + 8 && h.x < fr.x + fr.w - 8 && this.allowed(fr, fr.w + fr.h + (fr.x + fr.w - h.x), env);
-    if (!(this.landingBelow(h.x, h.y + Hs, env) || floorOk) || !this.inView(env)) return;
+    if (!(this.landingBelow(h.x, h.y + Hs, env) || floorOk) || !this.inView(env)) return false;
     this.lastTumble = this.t; this.goalS = null; this.pendingEdge = null; this.plan = null; this.speed = 0;
-    const sf = this.surf, P = perim(sf.p), a = perimPoint(sf.p, sf.s, this.R), b = perimPoint(sf.p, sf.s + 2, this.R);
+    const sf = this.surf, a = perimPoint(sf.p, sf.s, this.R), b = perimPoint(sf.p, sf.s + 2, this.R);
     // the head now stands for the lowest point of the body (it hangs belly-up from the ceiling, dome down): that point is what lands
     this.freeze = { path: this.path.map(q => ({ ...q })), hx: h.x, hy: h.y + Hs }; h.y += Hs;
-    this.data = { tumble: true, hx: Math.sign((b.x - a.x) * this.dir) || 1 }; void P;
+    const hx = Math.sign((b.x - a.x) * this.dir) || 1;
     this.mode = 'drop'; this.surf = null; this.bridge = null; this.fall = { vy: 0, ax: h.x, ay: h.y }; this.u = 0; this.occluder = null;
-    const hx = this.data.hx; this.start('drop', 99, { tumble: true, hx });
+    this.start('drop', 99, { tumble: true, hx });
+    return true;
   }
   /** Landed on its back: struggle (the way this animal does), then flip over. */
   private startTumble(env: Env, hx: number) {
@@ -350,7 +357,7 @@ export class Creature {
     if (mo) this.justRested = false;
     // every so often it does something you can read at a glance instead of just walking (never the same one twice running)
     if (this.t - this.lastShow > 3 && rnd() < (mo ? 0.1 : 0.85)) {
-      const kinds = ['rear', 'lookaround', 'ball', 'sway', 'inch', 'sniff', 'bounce', 'stretch', 'wiggle', 'nod'].filter(x => x !== this.lastShowKind && (x !== 'bounce' || this.onFloor()));
+      const kinds = ['rear', 'lookaround', 'ball', 'sway', 'inch', 'sniff', 'bounce', 'stretch', 'wiggle', 'nod'].filter(x => x !== this.lastShowKind);
       const kind = kinds[Math.floor(rnd() * kinds.length)];
       this.lastShow = this.t; this.lastShowKind = kind; this.goalS = null; this.pendingEdge = null; this.plan = null;
       this.start('greet', rr(rnd, 1.8, 2.8), { kind }); return;
@@ -652,8 +659,7 @@ export class Creature {
         if (k === 'nod') this.headLiftT = Math.sin(this.actT * 7) > 0 ? 1.3 : 0.1;
         else if (k === 'wave') { this.headLiftT = 1.5; this.lookT = { x: 1.3 * Math.sin(this.actT * 8), y: -0.3 }; this.lookIn = 1; }
         else if (k === 'stretch') { this.stretchT = f < 0.6 ? 0.35 : 0; this.headLiftT = 1.1; }
-        else if (k === 'bounce' && !this.onFloor()) { this.headLiftT = 1.3; }   // a hop only on a floor; on a wall or ceiling it just nods
-        else if (k === 'bounce') { this.hop = 2.2 * Math.abs(Math.sin(this.actT * 5.5)) * clamp((1 - f) / 0.12, 0, 1) * clamp(f / 0.05, 0, 1); this.headLiftT = 0.6; }
+        else if (k === 'bounce') { this.squash = Math.max(this.squash, 0.9 * Math.abs(Math.sin(this.actT * 5.5)) * clamp((1 - f) / 0.12, 0, 1)); this.headLiftT = Math.sin(this.actT * 5.5) > 0 ? 0.9 : 0.1; }   // joy: pulses and bobs in place, the underside stays on the surface
         else if (k === 'curl') { this.curlT = f < 0.55 ? 0.8 : 0; this.headLiftT = 0.8; }
         else if (k === 'wiggle') { this.forceMove = 1; this.headLiftT = 0.5; this.lookT = { x: Math.sin(this.actT * 12), y: 0 }; this.lookIn = 1; }
         // self-initiated shows: big, easy to read
@@ -675,7 +681,7 @@ export class Creature {
     // gait: the phase runs only while actually moving
     const moving = (this.act === 'walk' || this.act === 'cross') ? Math.min(1, this.speed / (6 * this.scale)) : this.forceMove;
     this.forceMove = 0; if (this.act !== 'greet') this.hop *= 0.6;
-    if (!this.onFloor()) this.hop = 0;   // never off the ground on a wall, a ceiling or in the air
+    this.hop = 0;   // (no whole-body hop on any surface: the underside never leaves it)
     this.walkAmt += (moving - this.walkAmt) * Math.min(1, dt * 4);
     if (this.walkAmt > 0.02) this.phase += g.freq * this.gaitF * 6.283 * dt * (0.6 + 0.4 * this.walkAmt);
     if (this.act !== 'hide' && this.act !== 'hidden' && this.act !== 'peek' && this.act !== 'emerge') { this.u += (0 - this.u) * Math.min(1, dt * 4); if (this.u < 0.01) this.occluder = null; }
@@ -800,13 +806,15 @@ export class Creature {
   }
 
   /** A click: look toward it; close by, say hello (a different greeting each time). */
-  greet(px: number, py: number, near: boolean, rnd: () => number) {
+  greet(px: number, py: number, near: boolean, rnd: () => number, env?: Env) {
     if (this.mode !== 'surface' || !this.surf || this.alpha < 0.5) return;
     if (['drop', 'cross', 'hide', 'hidden', 'peek', 'emerge', 'eat', 'startled', 'wait', 'fade', 'turn', 'tumble'].includes(this.act) || (this.act === 'greet' && this.actT < 1.2)) return;
     const h = this.head;
+    // hit on a ceiling: sometimes it lets go and drops (and then struggles back onto its feet)
+    if (near && env && h.ny > 0.7 && rnd() < 0.5 && this.startFall(env)) return;
     this.lookT = { x: clamp((px - h.x) / 160, -1, 1), y: clamp((py - h.y) / 160, -1, 1) }; this.lookIn = 2.5;
     if (!near) return;     // far away: just a glance
-    const kinds = ['nod', 'wave', 'stretch', 'bounce', 'ball', 'wiggle', 'sway', 'rear', 'inch'].filter(x => x !== 'bounce' || this.onFloor());
+    const kinds = ['nod', 'wave', 'stretch', 'bounce', 'ball', 'wiggle', 'sway', 'rear', 'inch'];
     const prevKind = this.data?.kind; let k = kinds[Math.floor(rnd() * kinds.length)]; if (k === prevKind) k = kinds[(kinds.indexOf(k) + 1) % kinds.length];
     this.goalS = null; this.pendingEdge = null; this.plan = null; this.lastShow = this.t; this.lastShowKind = k;
     this.start('greet', rr(rnd, 1.8, 2.8), { kind: k });

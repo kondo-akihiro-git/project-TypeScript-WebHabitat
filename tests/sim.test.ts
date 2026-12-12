@@ -105,7 +105,7 @@ test('turning right after a resize does not jump (trail keeps per-point position
   assert.equal(c.stat.jumps, 0, c.stat.why);
 });
 
-import { layout } from '../src/renderer/render';
+import { layout, hitCreature } from '../src/renderer/render';
 test('behaviour quality: mostly crawling, few turn-backs, body never breaks apart, does not sit on text, uses window edges', () => {
   const e = world(); const R = CATERPILLAR.radii[0];
   e.frame = { id: -7, kind: 'frame', solid: false, backOK: false, el: null, x: R, y: R, w: 900 - 2 * R, h: 900 - 2 * R };
@@ -176,7 +176,7 @@ test('edge-only life: always moving, mostly sideways, never hidden, never off th
   e.frame = { id: -7, kind: 'frame', solid: false, backOK: false, el: null, x: R, y: R, w: 900 - 2 * R, h: 900 - 2 * R }; e.byId.set(-7, e.frame);
   e.avoid = [{ x: 300, y: 860, w: 120, h: 40 }];   // something to keep clear of on the floor
   const c = new Creature(CATERPILLAR, 1, 1, seeded(21)); c.start('wait', 0.3);
-   let vis = 0, still = 0, stillMax = 0, dx = 0, dy = 0, hid = 0, off = 0, back = 0, ph: { x: number; y: number } | null = null, minAlpha = 1, maxJump = 0; const turns0 = c.stat.turns; let turns = 0; let walkF = 0, slowF = 0; let pb: { x: number; y: number }[] | null = null; const seq: string[] = []; let lastSig = '';
+   let prevActJ = ''; let vis = 0, still = 0, stillMax = 0, dx = 0, dy = 0, hid = 0, off = 0, back = 0, ph: { x: number; y: number } | null = null, minAlpha = 1, maxJump = 0; const turns0 = c.stat.turns; let turns = 0; let walkF = 0, slowF = 0; let pb: { x: number; y: number }[] | null = null; const seq: string[] = []; let lastSig = '';
   for (let i = 0; i < 30 * 60 * 20; i++) {
     c.update(1 / 30, e);
     { const sig = c.act === 'greet' ? 'greet:' + c.data.kind : c.act === 'walk' ? 'walk' : ''; if (sig && sig !== lastSig) { seq.push(sig); lastSig = sig; } else if (!sig && c.act !== 'turn') lastSig = ''; }
@@ -192,7 +192,8 @@ test('edge-only life: always moving, mostly sideways, never hidden, never off th
       else if (d < 0.05) { still++; stillMax = Math.max(stillMax, still); } else still = 0;
       if (c.act === 'walk' && d > 0.25) { const nk = c.sample(c.spacing * 1.2); if (mx * (c.head.x - nk.x) + my * (c.head.y - nk.y) < 0) back++; }
     }
-    { const sg = layout(c); if (c.act === 'drop') pb = null;   // a fall is fast (and is checked on its own)
+    { const sg = layout(c); if (c.act === 'drop' || prevActJ === 'drop') pb = null;   // a fall is fast (and is checked on its own)
+      prevActJ = c.act;
       if (pb) for (let k = 0; k < sg.length; k++) maxJump = Math.max(maxJump, Math.hypot(sg[k].x - pb[k].x, sg[k].y - pb[k].y)); pb = sg.map(q => ({ x: q.x, y: q.y })); }
     ph = { x: c.head.x, y: c.head.y };
   }
@@ -259,7 +260,7 @@ test('food: it crawls the shorter way round, even when the food is behind its he
 
 // ---- ladybug: hard wing-cases, never rippling ----
 import { LADYBUG, SPOTS, LEGS, legSwing, frameOf, shellOutline, spotShapes } from '../src/species/ladybug';
-import { layout } from '../src/renderer/render';
+import { layout, hitCreature } from '../src/renderer/render';
 test('ladybug: the shell is rigid (nothing that ripples a caterpillar body can reach it)', () => {
   assert.deepEqual([LADYBUG.gait.wave, LADYBUG.gait.lift, LADYBUG.gait.pulse], [0, 0, 0]);   // no wave, no lift, no speed pulsing
   const mk = (extra: number) => LADYBUG.radii.map((r, i) => ({ x: 100 + i * 3.2, y: 100, nx: 0, ny: -1, tx: 1, ty: 0, r: i === 2 ? 5.8 : r * (1 + extra * Math.sin(i)), lift: extra * i, pen: 0, gx: 100, gy: 104 }));
@@ -274,15 +275,20 @@ test('ladybug: the shell is rigid (nothing that ripples a caterpillar body can r
   const o1 = shellOutline(fa), o2 = shellOutline(fr);
   for (let i = 1; i < o1.length; i++) assert.ok(Math.abs(Math.hypot(o1[i].x - o1[0].x, o1[i].y - o1[0].y) - Math.hypot(o2[i].x - o2[0].x, o2[i].y - o2[0].y)) < 1e-9);
 });
-test('ladybug: seven small spots at fixed positions on the dome, ends smaller, none outside the shell', () => {
+test('ladybug: seven small spots on a half-sphere: ellipses that thin out toward the rim, some down by the lower edge, spread evenly', () => {
   assert.equal(SPOTS.length, 7);
   const f = frameOf(LADYBUG.radii.map((r, i) => ({ x: i, y: 0, nx: 0, ny: -1, tx: 1, ty: 0, r, lift: 0, pen: 0, gx: 0, gy: 0 })) as any, 1);
-  const sp = spotShapes(f);
+  const sp = spotShapes(f), o = shellOutline(f);
   assert.deepEqual(sp, spotShapes(f));   // no randomness
-  for (const s of sp) assert.ok(s.rx <= 1.3 && s.ry <= 1.3, 'small');
-  const ends = SPOTS.map((p, i) => [p[0], sp[i].rx] as const).sort((x, y) => x[0] - y[0]);
-  assert.ok(ends[0][1] < ends[Math.floor(ends.length / 2)][1] && ends[ends.length - 1][1] < ends[Math.floor(ends.length / 2)][1] + 1e-9);
-  for (let i = 0; i < sp.length; i++) for (let j = i + 1; j < sp.length; j++) assert.ok(Math.hypot(sp[i].x - sp[j].x, sp[i].y - sp[j].y) > 1.6, `spots ${i},${j} apart`);
+  const inDome = (x: number, y: number) => { let ins = false; for (let i = 0, j = o.length - 1; i < o.length; j = i++) if ((o[i].y > y) !== (o[j].y > y) && x < (o[j].x - o[i].x) * (y - o[i].y) / (o[j].y - o[i].y) + o[i].x) ins = !ins; return ins; };
+  for (const s of sp) { assert.ok(s.rx <= 1.3 && s.ry <= 1.3, 'small'); assert.ok(inDome(s.x, s.y), 'on the shell'); assert.ok(s.rx < s.ry, 'an ellipse, never a plain circle'); }
+  // thinner (more squashed) the nearer the rim: ratio falls as the distance from the middle of the view grows
+  const r = SPOTS.map((p, i) => ({ d: Math.hypot(p[0], p[1]), q: sp[i].rx / sp[i].ry })).sort((a, b) => a.d - b.d);
+  for (let i = 1; i < r.length; i++) assert.ok(r[i].q <= r[i - 1].q + 1e-9, 'thinner toward the rim');
+  assert.ok(r[r.length - 1].q < 0.75 * r[0].q, 'clearly squashed at the rim');
+  // spread over the whole dome: down by the lower edge (feet side), middle and top
+  assert.ok(SPOTS.filter(p => p[1] < 0.25).length >= 3 && SPOTS.filter(p => p[1] > 0.7).length >= 2, 'low, middle and high spots');
+  for (let i = 0; i < sp.length; i++) for (let j = i + 1; j < sp.length; j++) assert.ok(Math.hypot(sp[i].x - sp[j].x, sp[i].y - sp[j].y) > 3, `spots ${i},${j} apart`);
 });
 test('ladybug: while walking for 10 simulated minutes the shell frame never changes size (rigid under the real layout)', () => {
   const e = world(PAID_CAPS); const c = new Creature(LADYBUG, 1, 1, seeded(11)); assert.ok(c.descend(e));
@@ -346,12 +352,15 @@ test('ladybug: the shell is a round dome with a curved underside (never a flat s
   assert.ok(Math.max(...o.map(p => p.y)) > baseY + 1, 'underside dips below the base line');
   assert.ok(baseY - Math.min(...o.map(p => p.y)) >= 11, 'tall dome');
 });
-test('ladybug: the head is half buried under the shell front and only peeks out', () => {
+test('ladybug: the head tucks under the shell front but its face shows from the side', () => {
   const { ell } = drawLog(0, 0, 0);
-  const head = ell.find(a => a[2] >= 3 && a[2] <= 3.6)!, shellFront = 100 + 4.4 * 2 - 7.0 * 0 + 12;   // x of the front base of the shell
-  assert.ok(head, 'head ellipse');
-  const mid = head[0], r = head[2];
-  assert.ok(mid < shellFront && mid + r > shellFront, 'head centre is under the shell and its nose sticks out');
+  const head = ell.find(a => a[2] >= 3 && a[2] <= 3.6)!, eye = ell.find(a => a[2] < 1.2 && a[2] > 0.8)!;
+  const f = frameOf(LADYBUG.radii.map((r, i) => ({ x: 100 + i * 4.4, y: 100, nx: 0, ny: -1, tx: 1, ty: 0, r, lift: 0, pen: 0, gx: 100, gy: 104 })) as any, 1);
+  const o = shellOutline(f), front = o[24].x;   // x of the shell's front base
+  assert.ok(head, 'head ellipse'); assert.ok(eye, 'eye');
+  assert.ok(head[0] + head[2] - front >= 3.5, 'at least 3.5px of the head sticks out in front of the shell');
+  assert.ok(head[0] > front - 1.5 && head[0] < front + 2.5, 'the centre is at the shell edge: half tucked in');
+  assert.ok(eye[0] > front + 0.8, 'the eye is outside the shell: the face can be seen');
 });
 test('ladybug: six legs in two tripods that step in turn', () => {
   assert.equal(LEGS.length, 6);
@@ -368,7 +377,7 @@ test('ladybug: while turning, the head and legs follow the same frame as the she
     for (const e of ell) assert.ok(Number.isFinite(e[0]) && Number.isFinite(e[1]) && e[2] >= 0 && e[3] >= 0, `finite, non-negative radii at psi=${psi}`);
   }
   const side = drawLog(0, 0, 0).ell.find(a => a[2] >= 3 && a[2] <= 3.6)![0], head = drawLog(Math.PI / 2, 0, 0).ell.find(a => a[2] >= 3 && a[2] <= 3.6)![0];
-  assert.ok(Math.abs(head - 100 - 8.8) < Math.abs(side - 100 - 8.8), 'head swings in to the body axis with the body');
+  assert.ok(Math.abs(head - 100) < Math.abs(side - 100), 'head swings in to the body axis with the body');
 });
 
 // ---- falling off a ceiling: only while walking on one, rarely; then onto its back, struggling, righting itself ----
@@ -419,21 +428,26 @@ function edgeWorld(sp: typeof CATERPILLAR) {
   e.frame = { id: -7, kind: 'frame', solid: false, backOK: false, el: null, x: R, y: R, w: 900 - 2 * R, h: 900 - 2 * R }; e.byId.set(-7, e.frame);
   return e;
 }
-for (const sp of [CATERPILLAR, SNAIL, LADYBUG]) test(`gravity: ${sp.id} never hops, and never shows a hop greeting, off the floor (30 min page + 30 min window edge)`, () => {
-  let offFloorFrames = 0, hopsOnFloor = 0, bounceOff = 0, bounceOn = 0;
+for (const sp of [CATERPILLAR, SNAIL, LADYBUG]) test(`gravity: ${sp.id} never lifts off a surface (no hop, any surface), 30 min page + 30 min window edge`, () => {
+  let touch = 0, frames = 0;
   for (const mode of ['page', 'edge']) for (const sd of [3, 7]) {
     const e = mode === 'page' ? world(PAID_CAPS) : edgeWorld(sp); e.rnd = seeded(sd + 1);
     const c = new Creature(sp, 1, 1, seeded(sd)); if (mode === 'edge') c.start('wait', 0.3); else assert.ok(c.descend(e));
     for (let i = 0; i < 30 * 60 * 30; i++) {
       c.update(1 / 30, e); if (mode === 'page' && c.act === 'wait' && c.actT > 2) c.descend(e);
-      if (c.act === 'greet' && c.data.kind === 'bounce') { if (c.onFloor()) bounceOn++; else bounceOff++; }
-      if (!c.onFloor()) { offFloorFrames++; assert.equal(c.hop, 0, `hop off the floor (${c.act}, ny=${c.head.ny})`); } else if (c.hop > 0.05) hopsOnFloor++;
+      assert.equal(c.hop, 0, `no whole-body hop (${c.act})`);
+      if (c.mode !== 'surface' || c.alpha < 0.99 || c.act === 'tumble' || ['hide', 'hidden', 'peek', 'emerge'].includes(c.act) || i % 3) continue;
+      frames++;
+      // some part of the body is always on the surface it stands on (its underside, whatever it does)
+      const sg = layout(c); let gap = 1e9; for (const s of sg) gap = Math.min(gap, (s.x - s.gx) * s.nx + (s.y - s.gy) * s.ny - s.r);
+      if (gap <= 1.0 * sp.radii[0]) touch++;
+      if (sp.rigid) { const f = frameOf(sg, 1); assert.ok(Math.hypot(f.x - sg[2].gx, f.y - sg[2].gy) < 1e-9, 'a hard body rides on the surface itself'); }
     }
   }
-  assert.equal(bounceOff, 0, 'no hop greeting on a wall, a ceiling or in the air');
-  assert.ok(offFloorFrames > 1000, 'it does spend time off the floor');
+  assert.equal(touch, frames, 'the body never floats clear of the surface');
 });
-test('gravity: a hop greeting forced on a ceiling or a wall is only a nod; on a floor it hops', () => {
+test('gravity: every greeting, on a floor, a wall and a ceiling, keeps the underside on the surface (joy is a pulse, not a float)', () => {
+  const kinds = ['nod', 'wave', 'stretch', 'bounce', 'ball', 'wiggle', 'sway', 'rear', 'inch', 'lookaround', 'sniff'];
   for (const sp of [CATERPILLAR, SNAIL, LADYBUG]) {
     const e = edgeWorld(sp), c = new Creature(sp, 1, 1, seeded(5)); e.rnd = seeded(6); c.start('wait', 0.3);
     const seen = { floor: 0, ceil: 0, wall: 0 };
@@ -442,11 +456,15 @@ test('gravity: a hop greeting forced on a ceiling or a wall is only a nod; on a 
       if (c.act !== 'walk' || c.mode !== 'surface') continue;
       const where = c.head.ny < -0.9 ? 'floor' : c.head.ny > 0.9 ? 'ceil' : Math.abs(c.head.ny) < 0.1 ? 'wall' : '';
       if (!where || (seen as any)[where]) continue; (seen as any)[where]++;
-      c.goalS = null; c.start('greet', 2.5, { kind: 'bounce' });
-      let hopMax = 0, offMax = 0; const g0 = layout(c);
-      for (let k = 0; k < 75; k++) { c.update(1 / 30, e); hopMax = Math.max(hopMax, c.hop); const sg = layout(c); for (const s of sg) offMax = Math.max(offMax, (s.x - s.gx) * s.nx + (s.y - s.gy) * s.ny - s.r); }
-      void g0;
-      if (where === 'floor') assert.ok(hopMax > 1, `${sp.id}: hops on a floor`); else { assert.equal(hopMax, 0, `${sp.id}: no hop on a ${where}`); assert.ok(offMax < 3.4 * sp.radii[0], `${sp.id}: stays on the ${where} (${offMax})`); }
+      for (const kind of kinds) {
+        c.goalS = null; c.start('greet', 2.5, { kind });
+        for (let k = 0; k < 75; k++) {
+          c.update(1 / 30, e); assert.equal(c.hop, 0, `${sp.id} ${kind} on a ${where}: no hop`);
+          const sg = layout(c); let gap = 1e9; for (const s of sg) gap = Math.min(gap, (s.x - s.gx) * s.nx + (s.y - s.gy) * s.ny - s.r);
+          assert.ok(gap <= 1.0 * sp.radii[0], `${sp.id} ${kind} on a ${where}: floats (${gap.toFixed(1)})`);
+          if (c.act !== 'greet') break;
+        }
+      }
     }
     assert.ok(seen.floor && seen.ceil && seen.wall, `${sp.id}: met a floor, a wall and a ceiling`);
   }
@@ -473,4 +491,42 @@ test('gravity: no reaching up across a gap from a wall or a ceiling (a short ste
   assert.equal(c.leavesUpward(mk(A, at(A, 100, 150), B, at(B, 150, 80))), true, 'from a wall: never up');
   assert.equal(c.leavesUpward(mk(B, at(B, 150, 80), A, at(A, 150, 100))), false, 'going down is fine');
   assert.equal(c.leavesUpward(mk(A, at(A, 150, 200), B, at(B, 150, 80), 'drop')), false, 'a drop is a fall, handled on its own');
+});
+
+// ---- clicks: only the body itself counts ----
+test('click: only a point on the drawn body hits; the space around it and far away do not (every animal)', () => {
+  for (const sp of [CATERPILLAR, SNAIL, LADYBUG]) {
+    const e = edgeWorld(sp), c = new Creature(sp, 1, 1, seeded(5)); e.rnd = seeded(6); c.start('wait', 0.3);
+    for (let i = 0; i < 300; i++) c.update(1 / 30, e);
+    c.alpha = 1; const sg = layout(c), m = sg[Math.floor(sg.length / 2)];
+    assert.ok(hitCreature(c, sg, m.x, m.y), `${sp.id}: the middle of the body is a hit`);
+    assert.ok(hitCreature(c, sg, sg[0].x, sg[0].y) || sp === LADYBUG, `${sp.id}: the head end is a hit`);
+    for (const d of [40, 90, 300]) for (const a of [0, 1.1, 2.2, 3.3, 4.4, 5.5]) assert.ok(!hitCreature(c, sg, m.x + Math.cos(a) * d, m.y + Math.sin(a) * d), `${sp.id}: ${d}px away is not a hit`);
+    // a few px outside the outline (not 10): outside the furthest body point in every direction is no hit
+    let far = 0; for (const g of sg) far = Math.max(far, Math.hypot(g.x - m.x, g.y - m.y) + g.r);
+    assert.ok(!hitCreature(c, sg, m.x + far + 12 * sp.radii[0] / 5, m.y), `${sp.id}: beyond the body`);
+  }
+  const R = LADYBUG.radii;
+  const lg = R.map((r, i) => ({ x: 100 + i * 4.4, y: 100, nx: 0, ny: -1, tx: 1, ty: 0, r, lift: 0, pen: 0, gx: 100, gy: 104 })) as any;
+  const c = new Creature(LADYBUG, 1, 1, seeded(1)); c.alpha = 1;
+  assert.ok(hitCreature(c, lg, 100, 104 - 9), 'inside the dome');
+  assert.ok(!hitCreature(c, lg, 100, 104 - 19), 'above the dome');
+  assert.ok(!hitCreature(c, lg, 100 + 18, 104 - 3), 'beside the dome, past the head');
+  assert.ok(!hitCreature(c, lg, 100, 104 + 3), 'below the feet line');
+  assert.ok(hitCreature(c, lg, 100 + 13.5, 104 - 4.4), 'on the head peeking out in front');
+});
+test('click: on a ceiling the click sometimes makes it let go and drop; on a floor it never does; a miss does nothing', () => {
+  for (const sp of [CATERPILLAR, SNAIL, LADYBUG]) {
+    const e = edgeWorld(sp); let fell = 0, tries = 0, floorFell = 0;
+    for (let sd = 1; sd <= 12; sd++) {
+      const c = new Creature(sp, 1, 1, seeded(sd)); e.rnd = seeded(sd + 40); c.start('wait', 0.3);
+      for (let i = 0; i < 40 * 60 * 30 && !(c.mode === 'surface' && c.act === 'walk' && c.head.ny > 0.99 && c.head.x > 100 && c.head.x < 800); i++) c.update(1 / 30, e);
+      assert.ok(c.head.ny > 0.99, 'found a ceiling');
+      c.greet(c.head.x, c.head.y, true, seeded(sd * 7), e); tries++; if (c.act === 'drop' && c.data.tumble) fell++;
+      const c2 = new Creature(sp, 1, 1, seeded(sd)); for (let i = 0; i < 40 * 60 * 30 && !(c2.mode === 'surface' && c2.act === 'walk' && c2.head.ny < -0.9); i++) c2.update(1 / 30, e);
+      for (let k = 0; k < 10; k++) { c2.greet(c2.head.x, c2.head.y, true, seeded(sd * 11 + k), e); if (c2.act === 'drop') floorFell++; c2.start('walk', 5); }
+    }
+    assert.ok(fell >= 2 && fell < tries, `${sp.id}: ${fell}/${tries} clicks on a ceiling dropped it (some, not all)`);
+    assert.equal(floorFell, 0, 'no drop from a floor');
+  }
 });

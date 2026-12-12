@@ -31,6 +31,10 @@ export interface SpeciesDef {
   /** Optional: how it struggles when it has fallen onto its back (seconds of trying, number of tries, sway in radians, hop when it finally flips over) and how tall it stands (in scale units; default twice the biggest radius). */
   tumble?: { time: [number, number]; tries: number; rock: number; hop: number };
   height?: number;
+  /** Optional: a hard body (wing-cases): nothing lifts it off the surface (no curl / rearing / hop), it only steps, tilts and turns. */
+  rigid?: boolean;
+  /** Optional: does a point (x, y) touch the body as drawn? Default: any body ring. `turn` is the on-the-spot turning angle. */
+  hit?(segs: Seg[], x: number, y: number, scale: number, turn: number): boolean;
   palettes: Palette[];
   draw(ctx: CanvasRenderingContext2D, segs: Seg[], st: DrawState, pal: Palette, scale: number): void;
   drawFood?(ctx: CanvasRenderingContext2D, p: Pt, size: number, left: number): void;
