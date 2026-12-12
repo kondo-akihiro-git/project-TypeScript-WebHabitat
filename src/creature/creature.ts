@@ -23,7 +23,7 @@ const ease = (t: number) => t * t * (3 - 2 * t);
 const rr = (rnd: () => number, a: number, b: number) => a + (b - a) * rnd();
 
 export type Act = 'idle' | 'look' | 'inspect' | 'stretch' | 'curl' | 'sleep' | 'walk' | 'turn' | 'cross' | 'drop'
-  | 'hide' | 'hidden' | 'peek' | 'emerge' | 'startled' | 'eat' | 'wait' | 'fade' | 'greet';
+  | 'hide' | 'hidden' | 'peek' | 'emerge' | 'startled' | 'eat' | 'wait' | 'fade' | 'greet' | 'tumble';
 
 export class Creature {
   readonly sp: SpeciesDef; scale: number; N: number; R: number; spacing: number; bodyLen: number;
@@ -42,6 +42,7 @@ export class Creature {
   t = 0; alpha = 0; offscreen = 0; stuck = 0; lastStartled = -99;
   hop = 0; forceMove = 0;   // whole-body hop; ripple the body in place
   lastShow = -99; lastShowKind = '';
+  inv = 0; rock = 0; tumbleHop = 0; lastTumble = -999; private fr = 1; freeze: { path: PathPt[]; hx: number; hy: number } | null = null;   // fallen onto its back: 0 upright..1 upside down; sway; hop while flipping; where the body hung before it let go
   turnPsi = 0; justRested = false;   // spot-turning species: the heading angle about the vertical axis; and "the last thing was a rest"
   turnK = 0; turnM = 0;   // turning round: body gathers up (K), its ends swap places over the top (M), then it unfolds
   curl = 0; curlT = 0; stretch = 0; stretchT = 0; headLift = 0; headLiftT = 0;
@@ -68,7 +69,7 @@ export class Creature {
 
   // ---------- path ----------
   sample(d: number): PathPt {
-    const P = this.path;
+    const P = this.freeze ? this.freeze.path : this.path;
     if (!P.length) return { ...this.head, l: 0, pid: -1, s: 0 };
     let i = 0;
     while (i < P.length - 1 && d > P[i].l) { d -= P[i].l; i++; }
@@ -77,7 +78,8 @@ export class Creature {
     const nx = a.nx + (b.nx - a.nx) * f, ny = a.ny + (b.ny - a.ny) * f, nl = Math.hypot(nx, ny) || 1;
     let s = f < 0.5 ? a.s : b.s, pid = f < 0.5 ? a.pid : b.pid;
     if (a.pid === b.pid && a.pid >= 0 && Math.abs(a.s - b.s) < 30) s = a.s + (b.s - a.s) * f;
-    return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, nx: nx / nl, ny: ny / nl, l: 0, pid, s };
+    const fx = this.freeze ? this.head.x - this.freeze.hx : 0, fy = this.freeze ? this.head.y - this.freeze.hy : 0;   // falling: the body keeps the shape it hung in
+    return { x: a.x + (b.x - a.x) * f + fx, y: a.y + (b.y - a.y) * f + fy, nx: nx / nl, ny: ny / nl, l: 0, pid, s };
   }
   private push(sAt?: number) {
     const h = this.head, P = this.path;
@@ -200,9 +202,50 @@ export class Creature {
   /** The surface it stood on is gone. In view it lets go; out of view it must not fall from where it is (a long fall far above the window), but re-enter from the top of the window. */
   private lostFooting(env: Env) { if (this.inView(env) || !this.descend(env)) this.letGo(); }
   private letGo() {
-    this.mode = 'drop'; this.surf = null; this.bridge = null;
+    this.mode = 'drop'; this.surf = null; this.bridge = null; this.freeze = null;
     this.fall = { vy: 0, ax: this.head.x, ay: this.head.y }; this.silk = { x: this.head.x, y: this.head.y, a: 1 };
     this.u = 0; this.occluder = null; this.start('drop', 99);
+  }
+
+  /** Walking along a ceiling: now and then, rarely, it loses its grip and drops (always onto something below it). */
+  private maybeFall(dt: number, env: Env) {
+    if (this.act !== 'walk' || this.mode !== 'surface' || !this.surf || this.alpha < 1 || this.head.ny < 0.7 || this.t - this.lastTumble < 90) return;
+    this.fr = (Math.imul(this.fr || this.seed | 1, 1664525) + 1013904223) >>> 0;   // its own dice, so the rest of its life is not disturbed
+    if (this.fr / 4294967296 > dt / 150) return;   // about once in 150 s of walking on a ceiling
+    const h = this.head, fr = env.frame, Hs = (this.sp.height ?? 2 * Math.max(...this.sp.radii)) * this.scale;
+    const floorOk = !!fr && h.x > fr.x + 8 && h.x < fr.x + fr.w - 8 && this.allowed(fr, fr.w + fr.h + (fr.x + fr.w - h.x), env);
+    if (!(this.landingBelow(h.x, h.y + Hs, env) || floorOk) || !this.inView(env)) return;
+    this.lastTumble = this.t; this.goalS = null; this.pendingEdge = null; this.plan = null; this.speed = 0;
+    const sf = this.surf, P = perim(sf.p), a = perimPoint(sf.p, sf.s, this.R), b = perimPoint(sf.p, sf.s + 2, this.R);
+    // the head now stands for the lowest point of the body (it hangs belly-up from the ceiling, dome down): that point is what lands
+    this.freeze = { path: this.path.map(q => ({ ...q })), hx: h.x, hy: h.y + Hs }; h.y += Hs;
+    this.data = { tumble: true, hx: Math.sign((b.x - a.x) * this.dir) || 1 }; void P;
+    this.mode = 'drop'; this.surf = null; this.bridge = null; this.fall = { vy: 0, ax: h.x, ay: h.y }; this.u = 0; this.occluder = null;
+    const hx = this.data.hx; this.start('drop', 99, { tumble: true, hx });
+  }
+  /** Landed on its back: struggle (the way this animal does), then flip over. */
+  private startTumble(env: Env, hx: number) {
+    const tu = this.sp.tumble!, rnd = env.rnd;
+    this.freeze = null; this.retrail(); this.inv = 1; this.rock = 0; this.squash = 1;
+    if (this.surf) { const q = perimPoint(this.surf.p, this.surf.s, this.R), q2 = perimPoint(this.surf.p, this.surf.s + 2, this.R); this.dir = (q2.x - q.x) * hx >= 0 ? 1 : -1; this.retrail(); }
+    this.start('tumble', rr(rnd, tu.time[0], tu.time[1]) + 0.6, { flipAt: 0 });
+    this.data.T = this.actDur - 0.6;
+  }
+  private stepTumble(dt: number, env: Env) {
+    const tu = this.sp.tumble!, d = this.data, T = d.T as number, a = this.actT;
+    this.speed = 0;
+    if (a < T) {
+      // tries: the sway grows, peaks and falls back again, each time a little higher; legs / body move all the while
+      const u = a / T, env_ = Math.abs(Math.sin(Math.PI * u * tu.tries)) ** 0.8, grow = 0.45 + 0.55 * u;
+      this.rock = tu.rock * grow * env_ * Math.sin(a * 5.2); this.forceMove = 1;
+      this.curlT = this.sp.id === 'caterpillar' ? 0.55 * env_ : 0; this.headLiftT = 0.8 * env_;
+      this.inv = 1; this.tumbleHop = 0;
+    } else {
+      // the flip: a hop, the body turns over (never thinner than a round body), and lands on its feet with a squash
+      const f = clamp((a - T) / 0.6, 0, 1), e = ease(f);
+      this.inv = 1 - e; this.tumbleHop = tu.hop * 0.5 * Math.sin(Math.PI * f); this.rock = tu.rock * 0.6 * Math.sin(Math.PI * f) * (1 - f); this.forceMove = 1; this.curlT = 0; this.headLiftT = 0.3;
+      if (f >= 1) { this.inv = 0; this.rock = 0; this.tumbleHop = 0; this.squash = 0.8; this.start('idle', rr(env.rnd, 1.5, 3)); }
+    }
   }
 
   // ---------- action machine ----------
@@ -312,9 +355,13 @@ export class Creature {
       this.lastShow = this.t; this.lastShowKind = kind; this.goalS = null; this.pendingEdge = null; this.plan = null;
       this.start('greet', rr(rnd, 1.8, 2.8), { kind }); return;
     }
+    // a stop-and-go walker covers little ground: off the ceiling it leans toward climbing (up the walls, then along the top), so it is up there as often as the others
+    const climb = !!mo && this.head.ny < 0.7;
+    const upWay = (() => { const a = perimPoint(fr, s + 60, this.R), b = perimPoint(fr, s - 60, this.R); return (a.y < b.y ? 1 : -1) as 1 | -1; })();
+    const lean = mo && climb && rnd() < 0.7;
     for (let k = 0; k < 6; k++) {
-      const way: 1 | -1 = (k === 0 && rnd() > (mo ? 0.25 : 0.07)) || (k > 0 && k % 2 === 0) ? this.dir : (-this.dir as 1 | -1);
-      const target = s + way * (mo ? rr(rnd, mo.step[0], mo.step[1]) * this.scale : rr(rnd, 0.15, 0.6) * Math.max(fr.w, fr.h));
+      const way: 1 | -1 = lean && k === 0 ? upWay : (k === 0 && rnd() > (mo ? 0.25 : 0.07)) || (k > 0 && k % 2 === 0) ? this.dir : (-this.dir as 1 | -1);
+      const target = s + way * (mo ? rr(rnd, mo.step[0], mo.step[1]) * this.scale * (lean && Math.abs(this.head.ny) < 0.5 ? 1.8 : 1) : rr(rnd, 0.15, 0.6) * Math.max(fr.w, fr.h));
       if (this.goTo(target, env, null, way)) return;
     }
     this.start('idle', 0.4);
@@ -482,6 +529,8 @@ export class Creature {
     if (env.resizing && !env.edgeOnly) { this.speed *= 0.5; this.updateParams(dt, env); return; }
     this.reactToMouse(env);
     this.seekFood(env);
+    if (this.freeze && !(this.mode === 'drop' && this.data.tumble)) this.freeze = null;
+    this.maybeFall(dt, env);
     const rnd = env.rnd;
     const base = (this.data.top ?? 14 * this.scale) as number;
     const g = this.sp.gait;
@@ -560,6 +609,7 @@ export class Creature {
         break;
       }
       case 'drop': this.stepDrop(dt, env); break;
+      case 'tumble': if (!this.surf || this.mode !== 'surface') { this.inv = 0; this.rock = 0; this.start('idle', 1); } else this.stepTumble(dt, env); break;
       case 'hide': { this.u = ease(clamp(this.actT / this.actDur, 0, 1)); if (this.actT >= this.actDur) { this.u = 1; this.start('hidden', rr(rnd, 5, 16), { leave: this.data.leave }); } break; }
       case 'hidden': { this.u = 1; if (this.data.leave && this.actT > 1.5) { this.alpha = 0; this.u = 0; this.occluder = null; this.start('wait', rr(rnd, 1.5, 4)); break; } if (this.actT >= this.actDur) { this.uMode = 'out'; this.start('peek', rr(rnd, 7, 14), { phase: 0, goal: 1 }); } break; }
       case 'peek': this.stepPeek(dt, env); break;
@@ -625,7 +675,7 @@ export class Creature {
     const walkingOver = !onFrameNow && (this.act === 'walk' || this.act === 'turn');
     const tuckedBehind = this.u > 0.3 && this.occluder?.kind === 'text' && env.textLayer === 'behind';
     // last resort: if it keeps ending up over text, let itself down on a thread to somewhere else
-    const coveringNow = !tuckedBehind && this.mode !== 'drop' && this.act !== 'wait' && this.coversText(env);
+    const coveringNow = !tuckedBehind && this.mode !== 'drop' && this.act !== 'wait' && this.act !== 'tumble' && this.coversText(env);
     // sitting still on text counts double: a cat may stroll across the page, but should not settle on it
     this.edgeGrace = Math.max(0, this.edgeGrace - dt);
     if (this.surf?.p.kind === 'frame' && this.mode === 'surface') this.frameT += dt; else if (this.mode === 'surface') { this.frameT = Math.max(0, this.frameT - dt); this.preferDescend = false; }
@@ -679,7 +729,7 @@ export class Creature {
   }
 
   private seekFood(env: Env) {
-    if (this.act === 'eat' || this.mode !== 'surface' || !this.surf || this.act === 'turn' || this.act === 'cross') return;
+    if (this.act === 'eat' || this.mode !== 'surface' || !this.surf || this.act === 'turn' || this.act === 'cross' || this.act === 'tumble') return;
     let f = this.nearestFood(env); if (!f) return;
     // keep heading for the food it already chose unless another has become clearly nearer (no dithering)
     const cur = env.foods.find(x => x.id === this.data.foodId && x.landed && x.left > 0);
@@ -713,7 +763,7 @@ export class Creature {
 
   private stepDrop(dt: number, env: Env) {
     const f = this.fall!; const h = this.head; const py = h.y;
-    const vmax = 240 * this.scale;
+    const tum = !!this.data.tumble, vmax = (tum ? 900 : 240) * this.scale;
     f.vy = Math.min(vmax, f.vy + 420 * dt);
     h.y += f.vy * dt;
     if (this.silk) { this.silk.a = 1; }
@@ -722,6 +772,7 @@ export class Creature {
       if (blockedAt(env, h.x, p.y - this.R) || p.y < this.R * 3 || p.y < env.view.y + this.R * 2) continue;
       if (env.texts.some(t => h.x > t.x && h.x < t.x + t.w && p.y - this.R > t.y && p.y - this.R < t.y + t.h)) continue;   // not onto a spot that lies over text   // never land where the body would stick out of the page/view top
       this.arriveOn(p, h.x - p.x, h.nx, 0, env); this.squash = 0.6;
+      if (tum && this.sp.tumble) { this.startTumble(env, this.data.hx); return; }
       this.start('idle', rr(env.rnd, 1.5, 3.5));
       if (this.plan) this.continuePlan(env);
       this.data.foodId = undefined;
@@ -729,7 +780,9 @@ export class Creature {
     }
     const fr = env.frame;
     if (fr && py <= fr.y + fr.h && h.y >= fr.y + fr.h && h.x > fr.x + 4 && h.x < fr.x + fr.w - 4) {
-      h.y = fr.y + fr.h; this.arriveOn(fr, fr.w + fr.h + (fr.x + fr.w - h.x), h.nx, 0, env); this.squash = 0.6; this.start('idle', rr(env.rnd, 1, 2.5)); this.data.foodId = undefined; return;
+      h.y = fr.y + fr.h; const hx = this.data.hx; this.arriveOn(fr, fr.w + fr.h + (fr.x + fr.w - h.x), h.nx, 0, env); this.squash = 0.6;
+      if (tum && this.sp.tumble) { this.startTumble(env, hx); return; }
+      this.start('idle', rr(env.rnd, 1, 2.5)); this.data.foodId = undefined; return;
     }
     if (h.y > env.docH + 40 || h.y > env.view.y + env.view.h + 400) { this.alpha = 0; this.start('wait', 1.5); }
   }
@@ -737,7 +790,7 @@ export class Creature {
   /** A click: look toward it; close by, say hello (a different greeting each time). */
   greet(px: number, py: number, near: boolean, rnd: () => number) {
     if (this.mode !== 'surface' || !this.surf || this.alpha < 0.5) return;
-    if (['drop', 'cross', 'hide', 'hidden', 'peek', 'emerge', 'eat', 'startled', 'wait', 'fade', 'turn'].includes(this.act) || (this.act === 'greet' && this.actT < 1.2)) return;
+    if (['drop', 'cross', 'hide', 'hidden', 'peek', 'emerge', 'eat', 'startled', 'wait', 'fade', 'turn', 'tumble'].includes(this.act) || (this.act === 'greet' && this.actT < 1.2)) return;
     const h = this.head;
     this.lookT = { x: clamp((px - h.x) / 160, -1, 1), y: clamp((py - h.y) / 160, -1, 1) }; this.lookIn = 2.5;
     if (!near) return;     // far away: just a glance
@@ -750,7 +803,7 @@ export class Creature {
   private reactToMouse(env: Env) {
     const m = env.mouse; if (!m) return;
     const h = this.head; const d = Math.hypot(m.x - h.x, m.y - h.y);
-    if (['drop', 'cross', 'startled', 'hidden', 'hide', 'eat', 'turn', 'greet'].includes(this.act)) return;
+    if (['drop', 'cross', 'startled', 'hidden', 'hide', 'eat', 'turn', 'greet', 'tumble'].includes(this.act)) return;
     if (env.caps.extraAnims && d < 60 && m.speed > 900 && this.t - this.lastStartled > 12) { this.lastStartled = this.t; this.goalS = null; this.pendingEdge = null; this.start('startled', 1); }
     else if (d < 200 && this.act === 'sleep' && m.speed > 400) this.start('look', 3);
     else if (d < 240 && (this.act === 'idle' || this.act === 'look')) this.lookT = { x: clamp((m.x - h.x) / 200, -1, 1), y: clamp((m.y - h.y) / 200, -1, 1) };

@@ -68,6 +68,8 @@ export const SNAIL: SpeciesDef = {
   id: 'snail', name: 'かたつむり', premium: false,
   radii: [4.3, 4.6, 4.8, 4.9, 4.7, 4.2, 3.4, 2.4],
   spacing: 3.7,
+  tumble: { time: [7, 11], tries: 2, rock: 0.2, hop: 0.3 },   // heavy shell: slow, big tries, a small heave at the end
+  height: 14,
   speed: [8, 13],
   gait: { wave: 0.1, lift: 0.04, pulse: 0.3, freq: 0.7 },
   palettes: PALETTES,
