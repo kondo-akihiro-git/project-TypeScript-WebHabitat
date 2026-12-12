@@ -23,6 +23,12 @@
  "planOwner": {
   "message": "Admin Paid"
  },
+ "lang": {
+  "message": "Language"
+ },
+ "langAuto": {
+  "message": "Same as browser"
+ },
  "show": {
   "message": "Show caterpillar"
  },

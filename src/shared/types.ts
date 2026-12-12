@@ -18,9 +18,10 @@ export interface Settings {
   size: Size;
   textLayer: TextLayer;
   seenIntro: boolean;
+  lang: 'auto' | 'ja' | 'en' | 'ko' | 'zh_CN' | 'es';   // popup language; auto = follow the browser
 }
 export const DEFAULT_SETTINGS: Settings = {
-  enabled: true, species: 'caterpillar', palette: 'matcha', size: 'm', textLayer: 'front', seenIntro: false,
+  enabled: true, species: 'caterpillar', palette: 'matcha', size: 'm', textLayer: 'front', seenIntro: false, lang: 'auto',
 };
 export const SIZE_SCALE: Record<Size, number> = { s: 0.75, m: 1, l: 1.35 };
 

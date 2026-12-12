@@ -23,6 +23,12 @@
  "planOwner": {
   "message": "管理者 有料版"
  },
+ "lang": {
+  "message": "言語"
+ },
+ "langAuto": {
+  "message": "ブラウザに合わせる"
+ },
  "show": {
   "message": "いもむしを表示"
  },

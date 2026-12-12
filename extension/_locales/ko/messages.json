@@ -23,6 +23,12 @@
  "planOwner": {
   "message": "관리자 유료"
  },
+ "lang": {
+  "message": "언어"
+ },
+ "langAuto": {
+  "message": "브라우저와 동일"
+ },
  "show": {
   "message": "애벌레 표시"
  },
