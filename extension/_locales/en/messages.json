@@ -20,6 +20,9 @@
  "planPaid": {
   "message": "Paid"
  },
+ "planOwner": {
+  "message": "Admin Paid"
+ },
  "show": {
   "message": "Show caterpillar"
  },
@@ -110,8 +113,14 @@
  "sp_snail": {
   "message": "Snail"
  },
+ "sp_ladybug": {
+  "message": "Ladybug"
+ },
  "pal_matcha": {
   "message": "Matcha"
+ },
+ "pal_aka": {
+  "message": "Red"
  },
  "pal_lemon": {
   "message": "Lemon"

@@ -22,3 +22,10 @@ test('manifest and popup only use keys that exist; default locale is English', (
 test('extName is 45 chars or fewer, description 132 or fewer (store limits)', () => {
   for (const l of langs) { const m = rd(`extension/_locales/${l}/messages.json`); assert.ok(m.extName.message.length <= 45, l); assert.ok(m.extDesc.message.length <= 132, l); }
 });
+test('admin plan label: used by the popup only through the build flag, and shown with the paid label in every locale', () => {
+  const ts = readFileSync('src/popup/popup.ts', 'utf8');
+  assert.match(ts, /__OWNER__ \? 'planOwner' : 'planPaid'/);
+  assert.ok(!/__OWNER_KEY__/.test(ts), 'the popup must never reference the key');
+  for (const l of langs) { const m = rd(`extension/_locales/${l}/messages.json`); assert.notEqual(m.planOwner.message, m.planPaid.message, l); }
+  assert.ok(!/\(owner\)/.test(readFileSync('scripts/build.mjs', 'utf8')));
+});
