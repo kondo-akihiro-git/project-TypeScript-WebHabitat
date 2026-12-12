@@ -55,7 +55,7 @@
 Single purpose (English): Let a tiny creature (caterpillar, snail or ladybug) live on the web pages you open, for a little fun while browsing.
 
 ### 審査後にストアへ入れる手順(ユーザーが行う)
-前提: Chrome(kondo.eba@gmail.com でログイン)で https://chromewebstore.google.com/devconsole を開く。画像は `store/images/` の中。
+前提: Chrome(ストア用のGoogleアカウント。iCloudメモ参照)で https://chromewebstore.google.com/devconsole を開く。画像は `store/images/` の中。
 1. 一覧の「いもむし」(旧 Web Habitat)をクリックする。左メニューに「ストアの掲載情報」「プライバシー」「配布」が出る。
 2. 「ストアの掲載情報」を開く。画面上部の言語セレクトで「英語」を選ぶ。
 3. 「説明」欄に listing.md の英語「Description」を貼る。「概要」欄に英語「Summary」を貼る。
@@ -63,6 +63,6 @@ Single purpose (English): Let a tiny creature (caterpillar, snail or ladybug) li
 5. 「小さいプロモ画像」に `en/promo-440x280.png`、「マーキー プロモ画像」に `en/promo-1400x560.png` をアップロードする。
 6. 言語セレクトで「日本語」を選び(無ければ「言語を追加」→日本語)、名前に「いもむし」、概要・説明に listing.md の日本語を貼り、画像は `ja/` の同名ファイルを入れる。
 7. 「ホームページURL」に https://web-habitat.pages.dev 、「サポートURL」に https://web-habitat.pages.dev/support.html を入力する。
-8. 左メニュー「プライバシー」を開く。「単一の目的」に上の文面(日英)を貼る。権限の理由欄は日本語の「権限の理由」を参考に「いもむし」→「生き物」へ直す。
+8. 左メニュー「プライバシー」を開く。「単一の目的」に上の文面(日英)を貼る。権限の理由欄は変更不要。以前の文面に「いもむし」と書いてあれば「生き物」に直す(任意)。
 9. 画面右上の「下書きを保存」を押し、エラー表示が出ないのを確認する。
 10. 「審査のために送信」を押す。上部に「審査中」と出れば成功。(版0.4.0の審査が済んでから行う)
