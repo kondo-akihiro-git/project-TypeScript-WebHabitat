@@ -1,3 +1,4 @@
+import { loadLang, t } from '../shared/i18n';
 import { refresh } from '../licensing/license';
 import { DEFAULT_SETTINGS, type Settings } from '../shared/types';
 
@@ -43,11 +44,13 @@ chrome.runtime.onInstalled.addListener(async d => {
   await migrate();
   chrome.contextMenus.create({ id: 'wh-feed', title: chrome.i18n.getMessage('menuFeed'), contexts: ['page', 'image', 'link', 'selection'] });
   chrome.alarms.create('license', { periodInMinutes: 12 * 60 });
-  sync(); ownerUnlock();
+  sync(); ownerUnlock(); menuTitle();
 });
 chrome.contextMenus.onClicked.addListener((info, tab) => { if (info.menuItemId === 'wh-feed') feed(tab?.id, true); });
 chrome.commands.onCommand.addListener(async (cmd, tab) => { if (cmd === 'feed') feed(tab?.id, false); });
-chrome.runtime.onMessage.addListener((m, _s, reply) => { if (m?.type === 'wh-feed-active') chrome.tabs.query({ active: true, currentWindow: true }).then(([t]) => feed(t?.id, false)); reply?.(true); });
+// the right-click menu text follows the popup's language setting too
+async function menuTitle() { const { settings } = await chrome.storage.local.get('settings'); await loadLang(settings?.lang || 'auto'); chrome.contextMenus.update('wh-feed', { title: t('menuFeed') }).catch(() => {}); }
+chrome.runtime.onMessage.addListener((m, _s, reply) => { if (m?.type === 'wh-lang') menuTitle(); if (m?.type === 'wh-feed-active') chrome.tabs.query({ active: true, currentWindow: true }).then(([t]) => feed(t?.id, false)); reply?.(true); });
 chrome.runtime.onStartup.addListener(async () => { await migrate(); sync(); refresh(); ownerUnlock(); });
 chrome.storage.onChanged.addListener((c, a) => { if (a === 'local' && c.settings) sync(); });
 chrome.permissions.onAdded.addListener(sync); chrome.permissions.onRemoved.addListener(sync);
