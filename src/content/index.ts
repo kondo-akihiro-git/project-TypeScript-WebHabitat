@@ -16,9 +16,10 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
   if (W.__webHabitatLoaded || window !== window.top || !document.documentElement || document.contentType !== 'text/html') return;
   W.__webHabitatLoaded = true;
 
+  let uiText = '';   // the "too much food" line in the language chosen in the popup (the popup stores it; empty = browser language)
   let settings: Settings = { ...DEFAULT_SETTINGS }; let caps: Caps = FREE_CAPS;
   if (hasChrome) {
-    const st = await chrome.storage.local.get(['settings', 'entitlement']);
+    const st = await chrome.storage.local.get(['settings', 'entitlement', 'ui']); uiText = st.ui?.foodWarn || '';
     settings = { ...DEFAULT_SETTINGS, ...(st.settings || {}) }; caps = st.entitlement?.valid ? PAID_CAPS : FREE_CAPS;
   }
   if (__TEST__) caps = document.documentElement.dataset.whFree ? FREE_CAPS : PAID_CAPS;
@@ -194,7 +195,7 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
   let warnT = 0;
   function warnTooMuch() {
     if (performance.now() - warnT < 1500) return; warnT = performance.now();
-    const d = document.createElement('div'); d.textContent = t('foodWarn', 'Too much food! (up to 5 at a time)');
+    const d = document.createElement('div'); d.textContent = uiText || t('foodWarn', 'Too much food! (up to 5 at a time)');
     d.style.cssText = 'position:absolute;left:50%;bottom:24px;transform:translateX(-50%);background:#33432b;color:#fff;font:600 13px/1.4 system-ui,sans-serif;padding:8px 14px;border-radius:999px;box-shadow:0 2px 10px #0003;pointer-events:none;opacity:0;transition:opacity .25s';
     front.root.append(d); requestAnimationFrame(() => { d.style.opacity = '1'; });
     setTimeout(() => { d.style.opacity = '0'; setTimeout(() => d.remove(), 300); }, 2400);
@@ -290,6 +291,7 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
   if (hasChrome) {
     chrome.storage.onChanged.addListener((ch, area) => {
       if (area !== 'local') return;
+      if (ch.ui) uiText = ch.ui.newValue?.foodWarn || '';
       if (ch.settings) settings = { ...DEFAULT_SETTINGS, ...ch.settings.newValue };
       if (ch.entitlement) caps = ch.entitlement.newValue?.valid ? PAID_CAPS : FREE_CAPS;
       if (ch.settings || ch.entitlement) {

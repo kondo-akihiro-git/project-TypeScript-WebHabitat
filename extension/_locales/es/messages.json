@@ -23,6 +23,12 @@
  "planOwner": {
   "message": "Admin de pago"
  },
+ "lang": {
+  "message": "Idioma"
+ },
+ "langAuto": {
+  "message": "Como el navegador"
+ },
  "show": {
   "message": "Mostrar la oruga"
  },

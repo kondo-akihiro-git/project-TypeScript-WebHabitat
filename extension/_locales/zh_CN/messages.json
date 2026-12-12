@@ -23,6 +23,12 @@
  "planOwner": {
   "message": "管理员 付费版"
  },
+ "lang": {
+  "message": "语言"
+ },
+ "langAuto": {
+  "message": "跟随浏览器"
+ },
  "show": {
   "message": "显示毛毛虫"
  },
