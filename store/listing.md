@@ -59,12 +59,19 @@ Paid version (480 JPY, one-time purchase, paid outside the store)
 - Network: the license-check API only (a hash of the license key and a random per-device ID)
 - Permission reasons: storage = save settings / activeTab, scripting = show the creature in the tab you pressed / optional host permissions = show it on all sites when you turn the switch on / contextMenus = the right-click food menu / alarms = periodic license check
 
-## (貼り付け対象外・作業メモ)スクリーンショット・画像の更新が必要な箇所
-- shot3-popup.png: 旧UI。名前が「Web Habitat」、「表示する場所」「文字との前後」が残り、生き物・言語の欄がない。新しいポップアップ(いもむし表記・生き物3種・色5色・言語)で撮り直す。
-- shot1-shop.png / shot2-article.png: 旧名・旧デザインの可能性あり。てんとうむし・かたつむりが写る画面で撮り直すとよい(要確認)。
-- promo-440x280.png: 新アイコン(緑の角丸+白いいもむし)と名前「いもむし」になっているか確認する。
-- 説明文の「文字の手前/奥の切り替え」は廃止済みのため削除した。
+## 画像と キャプション案
+撮影: `node scripts/build.mjs && node scripts/store-shots.mjs`(実拡張・Playwright。`store/demo/page.html` のデモページで撮る)。出力は `store/images/ja/` と `store/images/en/`。スクリーンショットは1280x800の5枚、小プロモ440x280、大プロモ1400x560。ストアの既定は英語なので、英語の掲載には `en/`、日本語の掲載には `ja/` を使う。
+
+| 画像 | 見せたいこと | 日本語キャプション | English caption |
+|---|---|---|---|
+| shot1-hero | ページの上で暮らし、えさを食べる | ウェブページが、ちいさな生き物のすみかに | Your web page becomes a tiny creature’s home |
+| shot2-species | 3種類から選べる | 3種類の生き物から選べます | Choose from 3 creatures |
+| shot3-settings | 設定(生き物・色・大きさ・言語) | 設定はかんたん | Settings made simple |
+| shot4-fall | 天井から落ちて起き上がる | 天井から落ちて、もがいて、起き上がる | It falls from the ceiling, struggles, gets up |
+| shot5-paid | 有料版の色5色・大きさ3段階 | 色は5色、大きさは小・中・大 | 5 colors, 3 sizes |
 
 ## 素材
-- スクリーンショット 1280x800(store/images/)
-- 小さいプロモ画像 440x280(store/images/promo-440x280.png)
+- スクリーンショット 1280x800: `store/images/{ja,en}/shot1-hero.png` 〜 `shot5-paid.png`
+- 小さいプロモ画像 440x280: `store/images/{ja,en}/promo-440x280.png`
+- 大プロモ画像 1400x560: `store/images/{ja,en}/promo-1400x560.png`
+- アイコン 128x128: `extension/icons/128.png`(zipに同梱)
