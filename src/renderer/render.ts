@@ -13,7 +13,8 @@ export function layout(c: Creature): Seg[] {
     if (i > 0) cum += c.spacing * (1 - 0.55 * c.curl) * (1 + c.stretch) * (1 - g.wave * c.gaitA * c.walkAmt * bump(i - 0.5));
     const p = c.sample(cum);
     const r = c.sp.radii[i] * c.scale * (1 + c.breath * 0.02) * (1 + c.squash * 0.1 * Math.sin(Math.PI * t));
-    const lift0 = c.hop * r * 1.2 + g.lift * c.gaitA * r * c.walkAmt * bump(i) + Math.sin(Math.PI * t) * c.curl * r * 1.4 + c.headLift * r * 1.4 * Math.max(0, 1 - i / 3) ** 1.5;
+    // the underside never leaves the surface: no whole-body hop on any surface; a hard-bodied animal (ladybug) is not lifted at all
+    const lift0 = c.sp.rigid ? 0 : g.lift * c.gaitA * r * c.walkAmt * bump(i) + Math.sin(Math.PI * t) * c.curl * r * 1.4 + c.headLift * r * 1.4 * Math.max(0, 1 - i / 3) ** 1.5;
     const lift = lift0 * (c.inv > 0.5 ? -1 : 1);   // on its back every lift is mirrored with the body, so it still rises away from the ground after the flip
     const pen = Math.max(0, Math.min(1, c.uMode === 'in' ? c.u * K - i * GAP : c.u * K - (N - 1 - i) * GAP));
     const off = r + lift - pen * r * 2.7;
@@ -86,4 +87,22 @@ export function bounds(segs: Seg[]) {
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
   for (const s of segs) { x0 = Math.min(x0, s.x - s.r); y0 = Math.min(y0, s.y - s.r); x1 = Math.max(x1, s.x + s.r); y1 = Math.max(y1, s.y + s.r); }
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
+/** Where a point lands in the creature's own (unflipped, unrocked) drawing: undo the on-its-back transform used by drawCreature. */
+function unTumble(c: Creature, segs: Seg[], x: number, y: number) {
+  if (!(c.act === 'tumble' || c.inv > 0)) return { x, y };
+  const mid = segs[Math.floor(segs.length / 2)], H = (c.sp.height ?? 2 * Math.max(...c.sp.radii)) * c.scale, gx = mid.gx, gy = mid.gy;
+  const sy = 1 - 2 * c.inv, k = Math.sign(sy || 1) * Math.max(0.42, Math.abs(sy)), ax = gy - H / 2;
+  let px = x, py = y + c.tumbleHop * H;
+  const dx = px - gx, dy = py - gy, co = Math.cos(-c.rock), si = Math.sin(-c.rock);
+  px = gx + dx * co - dy * si; py = gy + dx * si + dy * co;
+  return { x: px, y: ax + (py - ax) / k };
+}
+/** Does a click / tap at the world point (x, y) touch the creature's body as drawn? Only the body itself counts, not the space around it. */
+export function hitCreature(c: Creature, segs: Seg[], x: number, y: number): boolean {
+  if (c.alpha < 0.3) return false;
+  const p = unTumble(c, segs, x, y);
+  if (c.sp.hit) return c.sp.hit(segs, p.x, p.y, c.scale, c.turnPsi);
+  return segs.some(g => Math.hypot(g.x - p.x, g.y - p.y) <= g.r + 1.2 * c.scale);
 }

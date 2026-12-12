@@ -1,6 +1,6 @@
 import { t } from '../shared/i18n';
 import { Creature, type Env, type Food } from '../creature/creature';
-import { layout, wantsBack, drawCreature, drawFood } from '../renderer/render';
+import { layout, wantsBack, drawCreature, drawFood, hitCreature } from '../renderer/render';
 import { scan } from '../world/terrain';
 import { buildGraph, type Graph } from '../world/graph';
 import { pickProfile, type Profile } from '../world/profiles';
@@ -233,25 +233,21 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
   };
   const onCtx = (e: MouseEvent) => { lastCtx = { x: e.clientX, y: e.clientY }; };
   // on phones a tap right next to it makes it flinch (the tap itself still goes to the page)
-  const onDown = (e: PointerEvent) => { if (e.pointerType !== 'mouse') { mouse = { x: e.clientX, y: e.clientY, speed: 1500, t: performance.now() }; } };
+  const bodyAt = (c: Creature, x: number, y: number) => { const sg = lastSegs.get(c); return !!sg && hitCreature(c, sg as any, x, y); };
+  const onDown = (e: PointerEvent) => { if (e.pointerType !== 'mouse' && creatures.some(c => bodyAt(c, e.clientX + scrollX, e.clientY + scrollY))) { mouse = { x: e.clientX, y: e.clientY, speed: 1500, t: performance.now() }; } };   // only a tap ON the body makes it flinch
   // a click on the creature itself belongs to the creature: the page underneath does not get it
   const onCreatureHit = (e: MouseEvent | PointerEvent) => {
     const x = e.clientX + scrollX, y = e.clientY + scrollY;
     for (const c of creatures) {
-      if (c.alpha < 0.3) continue;
-      const sg = lastSegs.get(c); if (!sg) continue;
-      if (sg.some(g => Math.hypot(g.x - x, g.y - y) <= g.r + 10)) { e.stopImmediatePropagation(); e.stopPropagation(); if (e.cancelable) e.preventDefault(); return; }
+      if (bodyAt(c, x, y)) { e.stopImmediatePropagation(); e.stopPropagation(); if (e.cancelable) e.preventDefault(); return; }
     }
   };
   const HIT_EVENTS = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'auxclick'] as const;
   const onClick = (e: MouseEvent) => {
     const x = e.clientX + scrollX, y = e.clientY + scrollY;
-    for (const c of creatures) {
-      const hit = !!lastSegs.get(c)?.some(g => Math.hypot(g.x - x, g.y - y) <= g.r + 10);
-      const d = Math.hypot(c.head.x - x, c.head.y - y);
-      // clicking the creature always gets an answer; a click within a few hundred px usually does; far clicks get a glance
-      c.greet(x, y, hit || d < 420 * c.scale || rnd() < 0.35, rnd);
-    }
+    const e0 = env();
+    // only a click ON the creature's body gets an answer; the space around it and the rest of the page do not
+    for (const c of creatures) if (bodyAt(c, x, y)) c.greet(x, y, true, rnd, e0);
   };
   const onVis = () => { if (document.hidden) stopLoop(); else startLoop(); };
   const onResize = () => {
@@ -326,6 +322,11 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
     addEventListener('message', ev => {
       const d = ev.data; if (!d || typeof d !== 'object' || !d.whTest) return;
       if (d.whTest === 'feed') feed(d.x, d.y);
+      if (d.whTest === 'ceiling') {   // put the creature walking along the top edge of the window
+        const c = creatures[0], fr = frameP; if (c && fr) { c.alpha = 1; c.placeOn(fr, fr.w * 0.5, 1); c.start('walk', 120, { top: 14 * c.scale }); c.goalS = null; }
+      }
+      if (d.whTest === 'hit') { front.host.dataset.whHit = JSON.stringify(creatures.map(c => bodyAt(c, d.x + scrollX, d.y + scrollY))); }
+      if (d.whTest === 'body') { const c = creatures[0], sg = c && lastSegs.get(c); front.host.dataset.whBody = JSON.stringify(sg ? { x: Math.round(c.head.x - scrollX), y: Math.round(c.head.y - scrollY), mid: [Math.round(sg[Math.floor(sg.length / 2)].x - scrollX), Math.round(sg[Math.floor(sg.length / 2)].y - scrollY)], act: c.act, ny: c.head.ny, inv: c.inv } : null); }
       if (d.whTest === 'dump') front.host.dataset.whDump = JSON.stringify({ view: view(), doc: docSize(), plats: plats.map(({ el, ...p }) => p), avoid, edges: [...graph.entries()].map(([k, v]) => [k, v.length]) });
       if (d.whTest === 'hideOn') {
         const p = plats.find(p => p.kind === d.kind && (d.kind !== 'text' || p.backOK) && p.w > 200 && p.y > scrollY + 40 && p.y < scrollY + innerHeight - 100);

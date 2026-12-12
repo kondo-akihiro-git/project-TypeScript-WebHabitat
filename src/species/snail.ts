@@ -64,6 +64,13 @@ function draw(ctx: CanvasRenderingContext2D, segs: Seg[], st: DrawState, pal: Pa
   ctx.beginPath(); ctx.ellipse(m.x, m.y, (0.8 + st.eating * 1.4) * scale, (0.8 + st.eating * 1.9) * scale, Math.atan2(h.ty, h.tx), 0, 6.3); ctx.fill();
 }
 
+/** The foot rings and the round shell standing on its back: exactly the drawn shape. */
+function hit(segs: Seg[], x: number, y: number, scale: number): boolean {
+  if (segs.some(s => Math.hypot(s.x - x, s.y - y) <= s.r + 0.65 * scale)) return true;
+  const b = segs[Math.min(SHELL, segs.length - 1)], Rs = b.r * 2.0;
+  return Math.hypot(b.x + b.nx * (b.r * 0.2 + Rs * 0.78) - x, b.y + b.ny * (b.r * 0.2 + Rs * 0.78) - y) <= Rs + 0.65 * scale;
+}
+
 export const SNAIL: SpeciesDef = {
   id: 'snail', name: 'かたつむり', premium: false,
   radii: [4.3, 4.6, 4.8, 4.9, 4.7, 4.2, 3.4, 2.4],
@@ -73,5 +80,5 @@ export const SNAIL: SpeciesDef = {
   speed: [8, 13],
   gait: { wave: 0.1, lift: 0.04, pulse: 0.3, freq: 0.7 },
   palettes: PALETTES,
-  draw, drawFood,
+  draw, drawFood, hit,
 };

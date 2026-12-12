@@ -16,14 +16,16 @@ const PALETTES: Palette[] = [
 // segment's radius / lift / wave. Local coords: u = forward, v = up off the surface, in units of `scale`.
 const A = 12, H = 11.6;                  // half length and height of the side-view dome (the round bulge: bigger than the first version, so it holds its own against the face)
 const BW = 0.72 * A;                    // half width of the body: while it turns on the spot it is seen end-on at this width, never paper-thin
-const HEAD_U = 11.6;                    // head centre along the body: inside the shell's length, so it is half buried under the front edge and only peeks out ahead
+const HEAD_U = 12.7;                    // head centre along the body: just past the shell's front edge, so the head tucks under the shell but its face (eye, mouth) shows in a side view, as on a real ladybug
 const LEG_V = 3.4;                      // the body rides on its legs: the dome's base is this high
 const BELLY = 1.7;                      // the underside is a shallow curve (never a flat straight line): it dips this far below the base line
-/** Seven spots (the common Japanese 七星 pattern), fixed positions on the dome seen from the side:
- *  [angle along the dome from the rear 0..180, fraction of the way up the dome surface, size]. Ends are smaller. */
-export const SPOTS: ReadonlyArray<readonly [number, number, number]> = [
-  [30, 0.80, 1], [58, 0.82, 1], [86, 0.80, 1], [114, 0.82, 1], [142, 0.78, 1],   // along the ridge
-  [72, 0.40, 1], [120, 0.40, 1],                                                    // lower row
+/** Seven spots on a half-sphere shell seen from the side. Each is a point on the near face, given as (across, up) on the unit disc of the view
+ *  (0,0 = the middle of the base, 1 = the rim): three along the lower rim (feet side), two in the middle, two near the top, evenly spread.
+ *  A spot is a small circle on the sphere, so seen from the side it is an ellipse that gets thinner (along the way to the rim) the nearer the rim it sits. */
+export const SPOTS: ReadonlyArray<readonly [number, number]> = [
+  [-0.64, 0.17], [0.0, 0.13], [0.64, 0.17],      // lower row: down by the lower edge, front / middle / rear
+  [-0.37, 0.52], [0.37, 0.52],                    // middle row
+  [-0.26, 0.82], [0.26, 0.82],                    // upper row, over the ridge
 ];
 const SPOT_R = 1.25;                    // spot radius (before the foreshortening below), small
 export interface Frame { x: number; y: number; tx: number; ty: number; nx: number; ny: number; k: number; psi: number }
@@ -31,7 +33,7 @@ export interface Frame { x: number; y: number; tx: number; ty: number; nx: numbe
  *  psi = turning on the spot (0 = side view .. PI/2 = head-on): a rotation of the whole rigid body about its vertical axis. */
 export function frameOf(segs: Seg[], scale: number, psi = 0): Frame {
   const m = segs[Math.min(2, segs.length - 1)];
-  return { x: m.x - m.nx * m.r, y: m.y - m.ny * m.r, tx: m.tx, ty: m.ty, nx: m.nx, ny: m.ny, k: scale, psi };
+  return { x: m.gx, y: m.gy, tx: m.tx, ty: m.ty, nx: m.nx, ny: m.ny, k: scale, psi };   // the base rides on the surface itself (gx, gy): nothing can lift it off
 }
 /** a point at (u forward, v up) on the body; while turning, forward distances shrink by cos(psi) (a point on the body's axis swings round with it) */
 const at = (f: Frame, u: number, v: number) => { const uu = u * Math.cos(f.psi); return { x: f.x + f.tx * uu * f.k + f.nx * v * f.k, y: f.y + f.ty * uu * f.k + f.ny * v * f.k }; };
@@ -51,14 +53,28 @@ export const LEGS: ReadonlyArray<{ u: number; far: boolean; tri: 0 | 1 }> = [
 ];
 /** foot swing (-1..1) of a leg: the two tripods are half a stride apart */
 export const legSwing = (phase: number, walk: number, tri: 0 | 1) => Math.sin(phase + tri * Math.PI) * walk;
-/** Spot centres and (along, across) radii in world coords: they follow the dome's curve and are squeezed toward the ends. */
+/** Spot centres and ellipse radii in world coords. A spot at (across, up) on the unit disc sits on the near face of the half-sphere:
+ *  its depth is dz = sqrt(1 - across^2 - up^2); the small circle on the surface is seen as an ellipse as long as it is wide (along the rim)
+ *  and dz as thin (toward the middle of the view). So spots near the rim / base are thin ellipses lying along the rim; spots near the middle are almost round. */
 export function spotShapes(f: Frame) {
   const K = shellK(f);
-  return SPOTS.map(([deg, rho, size]) => {
-    const a = deg * Math.PI / 180, sn = Math.sin(a), u = -Math.cos(a) * A * rho * K, v = LEG_V + sn * H * rho;
-    const r = SPOT_R * size * f.k;
-    return { x: f.x + f.tx * u * f.k + f.nx * v * f.k, y: f.y + f.ty * u * f.k + f.ny * v * f.k, rx: r * (0.35 + 0.65 * sn) * Math.max(0.55, K), ry: r * (0.7 + 0.3 * sn), rot: Math.atan2(f.ty, f.tx) };
+  return SPOTS.map(([a, b]) => {
+    const dz = Math.sqrt(Math.max(0.04, 1 - a * a - b * b)), u = a * A * K, v = LEG_V + b * H;
+    const sx = A * K * a, sy = H * b, sl = Math.hypot(sx, sy) || 1;   // the way to the rim, on screen
+    const ang = Math.atan2(f.ty * sx / sl + f.ny * sy / sl, f.tx * sx / sl + f.nx * sy / sl);   // world angle of that direction
+    const r = SPOT_R * f.k;
+    return { x: f.x + f.tx * u * f.k + f.nx * v * f.k, y: f.y + f.ty * u * f.k + f.ny * v * f.k, rx: r * (0.3 + 0.7 * dz), ry: r, rot: ang };
   });
+}
+/** Is the world point inside the drawn ladybug (shell or head)? */
+export function hit(segs: Seg[], x: number, y: number, scale: number, turn = 0): boolean {
+  const f = frameOf(segs, scale, turn), o = shellOutline(f);
+  let inside = false;
+  for (let i = 0, j = o.length - 1; i < o.length; j = i++) if ((o[i].y > y) !== (o[j].y > y) && x < (o[j].x - o[i].x) * (y - o[i].y) / (o[j].y - o[i].y) + o[i].x) inside = !inside;
+  if (inside) return true;
+  const hc = at(f, HEAD_U, LEG_V + 1.6), rot = Math.atan2(f.ty, f.tx), dx = x - hc.x, dy = y - hc.y;
+  const lu = dx * Math.cos(rot) + dy * Math.sin(rot), lv = -dx * Math.sin(rot) + dy * Math.cos(rot);
+  return (lu / (3.4 * scale)) ** 2 + (lv / (3.0 * scale)) ** 2 <= 1;
 }
 
 function draw(ctx: CanvasRenderingContext2D, segs: Seg[], st: DrawState, pal: Palette, scale: number) {
@@ -74,18 +90,18 @@ function draw(ctx: CanvasRenderingContext2D, segs: Seg[], st: DrawState, pal: Pa
   }
   // head: half buried in the front of the shell (drawn first, the shell covers its back half); seen head-on it is drawn over the shell instead
   const wowK = st.wow ?? 0, dip = st.eating * 1.4, headOn = Math.cos(f.psi) < 0.35;
-  const hc = pt(HEAD_U, LEG_V + 1.6 - dip);
+  const hc = pt(HEAD_U, LEG_V + 1.4 - dip);
   const drawHead = () => {
     ctx.fillStyle = pal.dark; ctx.beginPath(); ctx.ellipse(hc.x, hc.y, 3.4 * scale, 3.0 * scale, rot, 0, 6.3); ctx.fill();
     for (let k = 0; k < 2; k++) {   // short thin club-tipped antennae
-      const b = pt(HEAD_U + 1.8, LEG_V + 3.6 - dip), a = 0.9 + k * 0.4 + st.ant[k] * 0.25;
-      const e = pt(HEAD_U + 1.8 + Math.cos(a) * 1.6, LEG_V + 3.6 - dip + Math.sin(a) * 1.6);
+      const b = pt(HEAD_U + 1.8, LEG_V + 3.3 - dip), a = 0.9 + k * 0.4 + st.ant[k] * 0.25;
+      const e = pt(HEAD_U + 1.8 + Math.cos(a) * 1.6, LEG_V + 3.3 - dip + Math.sin(a) * 1.6);
       ctx.strokeStyle = pal.dark; ctx.lineWidth = 0.6 * scale; ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(e.x, e.y); ctx.stroke();
       ctx.beginPath(); ctx.arc(e.x, e.y, 0.55 * scale, 0, 6.3); ctx.fillStyle = pal.dark; ctx.fill();
     }
-    const ey = pt(HEAD_U + 1.7 + st.look.x * 0.3, LEG_V + 2.2 - dip);
+    const ey = pt(HEAD_U + 1.2 + st.look.x * 0.3, LEG_V + 2.1 - dip);
     ctx.fillStyle = pal.body; ctx.beginPath(); ctx.ellipse(ey.x, ey.y, (0.95 + wowK * 0.5) * scale, (0.95 + wowK * 0.5) * scale * (0.3 + st.eye * 0.7), rot, 0, 6.3); ctx.fill();
-    if (st.eating > 0.05) { const m = pt(HEAD_U + 3.0, LEG_V + 0.9 - dip); ctx.beginPath(); ctx.ellipse(m.x, m.y, (0.6 + st.eating * 1.2) * scale, (0.6 + st.eating * 1.5) * scale, 0, 0, 6.3); ctx.fill(); }
+    if (st.eating > 0.05) { const m = pt(HEAD_U + 2.9, LEG_V + 0.7 - dip); ctx.beginPath(); ctx.ellipse(m.x, m.y, (0.6 + st.eating * 1.2) * scale, (0.6 + st.eating * 1.5) * scale, 0, 0, 6.3); ctx.fill(); }
   };
   if (!headOn) drawHead();
   // shell: the fixed dome
@@ -117,5 +133,5 @@ export const LADYBUG: SpeciesDef = {
   gait: { wave: 0, lift: 0, pulse: 0, freq: 1.6 },   // hard wing-cases: no wave, no body lift, no speed pulsing
   motion: { rest: [3, 9], longRest: [10, 26], longRestP: 0.4, step: [14, 90], turnTime: 3.2 },   // ladybugs stand still a lot: walk a little, stop (often for long), walk again; turn on the spot, slowly
   palettes: PALETTES,
-  draw, drawFood,
+  draw, drawFood, hit, rigid: true,
 };

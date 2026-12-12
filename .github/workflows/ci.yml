@@ -43,6 +43,7 @@ jobs:
         run: npx playwright-core install-deps chromium webkit
       - run: node scripts/build.mjs
       - run: RETRY=0 SITES=tests/sites-fixtures.txt node scripts/e2e500.mjs chromium 1
+      - run: node scripts/e2e-fall.mjs
       - run: RETRY=0 SITES=tests/sites-fixtures.txt node scripts/e2e500.mjs mobile 1
       - run: RETRY=0 SITES=tests/sites-fixtures.txt node scripts/e2e500.mjs webkit-iphone 1
       - name: 結果のまとめ(1つでも失敗ならジョブを失敗にする)
