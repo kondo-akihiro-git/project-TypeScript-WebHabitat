@@ -20,9 +20,6 @@
  "planPaid": {
   "message": "付费版"
  },
- "planOwner": {
-  "message": "管理员 付费版"
- },
  "show": {
   "message": "显示毛毛虫"
  },

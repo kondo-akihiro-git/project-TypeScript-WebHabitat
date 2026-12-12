@@ -20,9 +20,6 @@
  "planPaid": {
   "message": "Paid"
  },
- "planOwner": {
-  "message": "Admin Paid"
- },
  "show": {
   "message": "Show caterpillar"
  },
