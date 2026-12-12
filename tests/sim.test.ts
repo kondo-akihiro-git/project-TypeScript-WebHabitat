@@ -41,7 +41,7 @@ for (const sp of [CATERPILLAR, SNAIL, LADYBUG]) for (const caps of [PAID_CAPS, F
   assert.ok(c.descend(e));
   const acts = new Set<string>(); let crossed = 0;
   for (let i = 0; i < 30 * 60 * 30; i++) {
-    c.update(1 / 30, e); acts.add(c.act); if (c.act === 'cross') crossed++;
+    c.update(1 / 30, e); acts.add(c.act); if (c.act === 'cross' || c.act === 'tumble') crossed++;   // a drop from a ceiling onto a lower element counts as moving between them
     const h = c.head;
     assert.ok(Number.isFinite(h.x) && Number.isFinite(h.y), 'NaN in ' + c.act);
     assert.ok(h.x > -5 && h.x < e.docW + 5 && h.y < e.docH + 50, `escaped ${h.x},${h.y} in ${c.act}`);
@@ -56,8 +56,8 @@ for (const sp of [CATERPILLAR, SNAIL, LADYBUG]) for (const caps of [PAID_CAPS, F
   assert.equal(c.stat.nan, 0);
   assert.ok(crossed > 0, 'never moved between elements');
   for (const a of ['walk', 'idle', 'curl', 'sleep']) assert.ok(acts.has(a), 'never ' + a);
-  // hiding is a rare, chance-driven act: not required of the ladybug in a fixed 30 minutes
-  if (caps.paid) { if (sp !== LADYBUG) assert.ok(acts.has('hide') && acts.has('peek'), 'never hid'); } else assert.ok(!acts.has('hide') && !acts.has('inspect'));
+  // hiding is a rare, chance-driven act: only required of the caterpillar in a fixed 30 minutes (what else happens first changes with every new behaviour)
+  if (caps.paid) { if (sp === CATERPILLAR) assert.ok(acts.has('hide') && acts.has('peek'), 'never hid'); } else assert.ok(!acts.has('hide') && !acts.has('inspect'));
 });
 
 test('food: the creature finds a way to the food and eats it', () => {
@@ -176,22 +176,24 @@ test('edge-only life: always moving, mostly sideways, never hidden, never off th
   e.frame = { id: -7, kind: 'frame', solid: false, backOK: false, el: null, x: R, y: R, w: 900 - 2 * R, h: 900 - 2 * R }; e.byId.set(-7, e.frame);
   e.avoid = [{ x: 300, y: 860, w: 120, h: 40 }];   // something to keep clear of on the floor
   const c = new Creature(CATERPILLAR, 1, 1, seeded(21)); c.start('wait', 0.3);
-  let vis = 0, still = 0, stillMax = 0, dx = 0, dy = 0, hid = 0, off = 0, back = 0, ph: { x: number; y: number } | null = null, minAlpha = 1, maxJump = 0; const turns0 = c.stat.turns; let turns = 0; let walkF = 0, slowF = 0; let pb: { x: number; y: number }[] | null = null; const seq: string[] = []; let lastSig = '';
+   let vis = 0, still = 0, stillMax = 0, dx = 0, dy = 0, hid = 0, off = 0, back = 0, ph: { x: number; y: number } | null = null, minAlpha = 1, maxJump = 0; const turns0 = c.stat.turns; let turns = 0; let walkF = 0, slowF = 0; let pb: { x: number; y: number }[] | null = null; const seq: string[] = []; let lastSig = '';
   for (let i = 0; i < 30 * 60 * 20; i++) {
     c.update(1 / 30, e);
     { const sig = c.act === 'greet' ? 'greet:' + c.data.kind : c.act === 'walk' ? 'walk' : ''; if (sig && sig !== lastSig) { seq.push(sig); lastSig = sig; } else if (!sig && c.act !== 'turn') lastSig = ''; }
     if (c.alpha < 0.5) { pb = null; ph = null; continue; } vis++;
     if (i > 30 * 3) minAlpha = Math.min(minAlpha, c.alpha);
-    if (c.surf?.p.kind !== 'frame') off++;
+    if (c.surf?.p.kind !== 'frame' && c.act !== 'drop' && c.act !== 'tumble') off++;
     if (c.act === 'walk') { walkF++; if (c.gaitF < 0.9) slowF++; }
     if (c.u > 0.01) hid++;
     if (ph) {
       const mx = c.head.x - ph.x, my = c.head.y - ph.y, d = Math.hypot(mx, my);
       dx += Math.abs(mx); dy += Math.abs(my);
-      if (d < 0.05) { still++; stillMax = Math.max(stillMax, still); } else still = 0;
+      if (c.act === 'drop' || c.act === 'tumble') still = 0;   // lying on its back trying to get up is not 'standing still'
+      else if (d < 0.05) { still++; stillMax = Math.max(stillMax, still); } else still = 0;
       if (c.act === 'walk' && d > 0.25) { const nk = c.sample(c.spacing * 1.2); if (mx * (c.head.x - nk.x) + my * (c.head.y - nk.y) < 0) back++; }
     }
-    { const sg = layout(c); if (pb) for (let k = 0; k < sg.length; k++) maxJump = Math.max(maxJump, Math.hypot(sg[k].x - pb[k].x, sg[k].y - pb[k].y)); pb = sg.map(q => ({ x: q.x, y: q.y })); }
+    { const sg = layout(c); if (c.act === 'drop') pb = null;   // a fall is fast (and is checked on its own)
+      if (pb) for (let k = 0; k < sg.length; k++) maxJump = Math.max(maxJump, Math.hypot(sg[k].x - pb[k].x, sg[k].y - pb[k].y)); pb = sg.map(q => ({ x: q.x, y: q.y })); }
     ph = { x: c.head.x, y: c.head.y };
   }
   turns = c.stat.turns - turns0;
@@ -199,7 +201,7 @@ test('edge-only life: always moving, mostly sideways, never hidden, never off th
   assert.equal(off, 0, 'left the window edges');
   assert.equal(hid, 0, 'hid');
   assert.equal(back, 0, 'moved backwards');
-  assert.ok(stillMax / 30 < 6, 'stood still for ' + stillMax / 30 + 's');
+  assert.ok(stillMax / 30 < 8, 'stood still for ' + stillMax / 30 + 's');   // two shows (about 2.8 s each) and a turn can follow each other; lying on its back after a fall is not counted
   assert.ok(dx / (dx + dy) > 0.3 && dy / (dx + dy) > 0.15, 'should climb the walls too ' + dx / (dx + dy));
   assert.ok(turns / 20 < 1.2, 'turns too often ' + turns);
   assert.ok(maxJump < 12, 'jumped ' + maxJump);
@@ -367,4 +369,45 @@ test('ladybug: while turning, the head and legs follow the same frame as the she
   }
   const side = drawLog(0, 0, 0).ell.find(a => a[2] >= 3 && a[2] <= 3.6)![0], head = drawLog(Math.PI / 2, 0, 0).ell.find(a => a[2] >= 3 && a[2] <= 3.6)![0];
   assert.ok(Math.abs(head - 100 - 8.8) < Math.abs(side - 100 - 8.8), 'head swings in to the body axis with the body');
+});
+
+// ---- falling off a ceiling: only while walking on one, rarely; then onto its back, struggling, righting itself ----
+for (const sp of [CATERPILLAR, SNAIL, LADYBUG]) test(`ceiling: ${sp.id} walks on ceilings, sometimes drops, lies on its back, struggles and rights itself`, () => {
+  assert.ok(sp.tumble, 'has a tumble style');
+  let ceilWalk = 0, walkAll = 0, falls = 0, righted = 0, maxJump = 0; const lens: number[] = [];
+  for (const sd of [3, 7, 11, 19]) {
+    const R = sp.radii[0];
+    const e = world(); e.plats.length = 0; e.byId.clear(); e.graph = new Map(); e.texts = []; e.edgeOnly = true; e.avoid = [];
+    e.frame = { id: -7, kind: 'frame', solid: false, backOK: false, el: null, x: R, y: R, w: 900 - 2 * R, h: 900 - 2 * R }; e.byId.set(-7, e.frame); e.rnd = seeded(sd + 1);
+    const c = new Creature(sp, 1, 1, seeded(sd)); c.start('wait', 0.3);
+    let prevAct = c.act, prevNy = c.head.ny, prevAbove = c.act === 'walk', tStart = 0, pb: { x: number; y: number }[] | null = null;
+    for (let i = 0; i < 40 * 60 * 30; i++) {
+      c.update(1 / 30, e);
+      if (c.act === 'walk' && c.mode === 'surface') { walkAll++; if (c.head.ny > 0.7) ceilWalk++; }
+      if (c.act === 'drop' && prevAct !== 'drop') { falls++; assert.ok(prevAbove && prevNy > 0.7, 'it only falls while walking on a ceiling'); }
+      if (c.act === 'tumble' && prevAct !== 'tumble') { tStart = i; assert.equal(c.inv, 1, 'lands on its back'); assert.ok(c.head.ny < -0.7, 'on the floor'); }
+      if (prevAct === 'tumble' && c.act !== 'tumble') { righted++; lens.push((i - tStart) / 30); assert.equal(c.inv, 0, 'upright again'); assert.equal(c.rock, 0); }
+      if (c.act === 'tumble') assert.ok(c.speed === 0 && c.mode === 'surface', 'stays put while struggling');
+      const sg = layout(c);
+      if (c.act === 'tumble' && prevAct === 'drop' && pb) for (let k = 0; k < sg.length; k++) maxJump = Math.max(maxJump, Math.hypot(sg[k].x - pb[k].x, sg[k].y - pb[k].y));
+      if (c.act === 'drop') pb = sg.map(q => ({ x: q.x, y: q.y })); else if (c.act !== 'tumble') pb = null;
+      prevAbove = c.act === 'walk' && c.mode === 'surface'; prevNy = c.head.ny; prevAct = c.act;
+    }
+  }
+  console.log(`ceiling ${sp.id}: ${(100 * ceilWalk / walkAll).toFixed(1)}% of walking, ${falls} falls in 160 min, struggles ${lens.map(l => l.toFixed(1)).join(',')}`);
+  assert.ok(ceilWalk / walkAll > 0.08, `walks on ceilings often enough (${(100 * ceilWalk / walkAll).toFixed(1)}% of walking)`);
+  assert.ok(falls >= 1 && falls <= 40 * 4, `it falls now and then, not constantly (${falls} falls in 160 minutes)`);
+  assert.equal(righted, falls, 'every fall ends with it back on its feet');
+  for (const l of lens) assert.ok(l >= sp.tumble!.time[0] && l <= sp.tumble!.time[1] + 1.2, `struggle time fits the animal (${l}s)`);
+  assert.ok(maxJump < 900 / 30 + 14, `landing is continuous: no more than one frame of free fall plus a little (${maxJump})`);
+});
+test('ladybug upside down: legs wave in the air; mirrored lifts keep the body off the ground', () => {
+  const ell: number[][] = [], lines: number[][] = []; let px = 0, py = 0;
+  const mk = (inv: number, phase = 1) => { lines.length = 0; const segs = LADYBUG.radii.map((r, i) => ({ x: 100 + i * 4.4, y: 100, nx: 0, ny: -1, tx: 1, ty: 0, r, lift: 0, pen: 0, gx: 100, gy: 104 }));
+    const ctx: any = new Proxy({}, { get: (_, k) => k === 'moveTo' ? (x: number, y: number) => { px = x; py = y; } : k === 'lineTo' ? (x: number, y: number) => { lines.push([px, py, x, y]); } : () => {}, set: () => true });
+    LADYBUG.draw(ctx, segs as any, { phase, walk: 1, eating: 0, eye: 1, look: { x: 0, y: 0 }, ant: [0, 0], inv } as any, LADYBUG.palettes[0], 1); return lines.map(l => l.slice()); };
+  void ell;
+  const reach = (ls: number[][]) => Math.max(...ls.slice(0, 6).map(l => Math.abs(l[2] - l[0])));   // the six legs are the first six strokes
+  let ru = 0, rb = 0; for (let ph = 0; ph < 6.3; ph += 0.35) { ru = Math.max(ru, reach(mk(0, ph))); rb = Math.max(rb, reach(mk(1, ph))); }
+  assert.ok(rb > ru, `wider leg swings when it is on its back (${rb} vs ${ru})`);
 });

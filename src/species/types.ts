@@ -12,6 +12,7 @@ export interface DrawState {
   walk: number; phase: number;       // gait amount, gait phase
   eating: number;                    // 0..1 mouth motion
   wow?: number;                      // 0..1 surprised/delighted burst
+  inv?: number;                      // lying on its back: 0 = upright .. 1 = upside down (legs in the air)
   turn?: number;                     // turning on the spot: 0 = facing along the surface .. PI/2 = facing the viewer (rotation about the vertical axis)
 }
 
@@ -27,6 +28,9 @@ export interface SpeciesDef {
   gait: { wave: number; lift: number; pulse: number; freq: number };
   /** Optional: an animal that walks a bit, stops for a while, walks again, and turns on the spot (not by folding its body). */
   motion?: { rest: [number, number]; longRest: [number, number]; longRestP: number; step: [number, number]; turnTime: number };
+  /** Optional: how it struggles when it has fallen onto its back (seconds of trying, number of tries, sway in radians, hop when it finally flips over) and how tall it stands (in scale units; default twice the biggest radius). */
+  tumble?: { time: [number, number]; tries: number; rock: number; hop: number };
+  height?: number;
   palettes: Palette[];
   draw(ctx: CanvasRenderingContext2D, segs: Seg[], st: DrawState, pal: Palette, scale: number): void;
   drawFood?(ctx: CanvasRenderingContext2D, p: Pt, size: number, left: number): void;

@@ -68,7 +68,8 @@ function draw(ctx: CanvasRenderingContext2D, segs: Seg[], st: DrawState, pal: Pa
   ctx.strokeStyle = pal.dark; ctx.lineWidth = 1.5 * scale;
   for (const L of LEGS) {
     const sw = legSwing(st.phase, st.walk, L.tri), u = L.u + (L.far ? 0.6 : 0);
-    const top = pt(u, LEG_V - 0.6), foot = pt(u + sw * 1.8, Math.max(0, sw > 0 ? sw * 0.7 : 0));
+    const inv = st.inv ?? 0, flail = Math.sin(st.phase * 1.7 + L.u * 0.9 + (L.far ? 1.3 : 0));   // on its back the legs wave in the air
+    const top = pt(u, LEG_V - 0.6), foot = inv > 0.5 ? pt(u + flail * 3.2, -2.2 - Math.abs(sw) * 1.4) : pt(u + sw * 1.8, Math.max(0, sw > 0 ? sw * 0.7 : 0));
     ctx.beginPath(); ctx.moveTo(top.x, top.y); ctx.lineTo(foot.x, foot.y); ctx.stroke();
   }
   // head: half buried in the front of the shell (drawn first, the shell covers its back half); seen head-on it is drawn over the shell instead
@@ -110,6 +111,8 @@ export const LADYBUG: SpeciesDef = {
   id: 'ladybug', name: 'てんとうむし', premium: false,
   radii: [4.6, 6.2, 7.0, 6.6, 5.2],
   spacing: 4.4,
+  tumble: { time: [3.5, 6], tries: 3, rock: 0.5, hop: 1.0 },   // legs flail in the air, then it rocks over with a pop
+  height: LEG_V + H,
   speed: [8, 26],   // wide: a slow stroll one time, a brisker walk another
   gait: { wave: 0, lift: 0, pulse: 0, freq: 1.6 },   // hard wing-cases: no wave, no body lift, no speed pulsing
   motion: { rest: [3, 9], longRest: [10, 26], longRestP: 0.4, step: [14, 90], turnTime: 3.2 },   // ladybugs stand still a lot: walk a little, stop (often for long), walk again; turn on the spot, slowly

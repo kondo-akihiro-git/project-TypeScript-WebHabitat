@@ -13,7 +13,8 @@ export function layout(c: Creature): Seg[] {
     if (i > 0) cum += c.spacing * (1 - 0.55 * c.curl) * (1 + c.stretch) * (1 - g.wave * c.gaitA * c.walkAmt * bump(i - 0.5));
     const p = c.sample(cum);
     const r = c.sp.radii[i] * c.scale * (1 + c.breath * 0.02) * (1 + c.squash * 0.1 * Math.sin(Math.PI * t));
-    const lift = c.hop * r * 1.2 + g.lift * c.gaitA * r * c.walkAmt * bump(i) + Math.sin(Math.PI * t) * c.curl * r * 1.4 + c.headLift * r * 1.4 * Math.max(0, 1 - i / 3) ** 1.5;
+    const lift0 = c.hop * r * 1.2 + g.lift * c.gaitA * r * c.walkAmt * bump(i) + Math.sin(Math.PI * t) * c.curl * r * 1.4 + c.headLift * r * 1.4 * Math.max(0, 1 - i / 3) ** 1.5;
+    const lift = lift0 * (c.inv > 0.5 ? -1 : 1);   // on its back every lift is mirrored with the body, so it still rises away from the ground after the flip
     const pen = Math.max(0, Math.min(1, c.uMode === 'in' ? c.u * K - i * GAP : c.u * K - (N - 1 - i) * GAP));
     const off = r + lift - pen * r * 2.7;
     segs.push({ x: p.x + p.nx * off + c.sm.x, y: p.y + p.ny * off + c.sm.y, nx: p.nx, ny: p.ny, tx: 0, ty: 0, r, lift, pen, gx: p.x + c.sm.x, gy: p.y + c.sm.y });
@@ -64,7 +65,15 @@ export function drawCreature(ctx: CanvasRenderingContext2D, c: Creature, segs: S
     ctx.beginPath(); ctx.moveTo(c.silk.x, c.silk.y); ctx.lineTo(tail.x, tail.y); ctx.stroke();
   }
   ctx.globalAlpha = c.alpha;
-  c.sp.draw(ctx, segs, { t: c.t, eye: c.eyeOpen, look: c.look, ant: c.ant.map(a => a.a), walk: c.walkAmt, phase: c.phase, eating: c.eating, wow: c.wow, turn: c.turnPsi }, pal, c.scale);
+  // lying on its back / rocking / flipping over: the whole drawn body is mirrored about its mid-height (feet stay on the ground) and rocked about the ground point under it
+  const tumbling = c.act === 'tumble' || c.inv > 0;
+  if (tumbling) {
+    const mid = segs[Math.floor(segs.length / 2)], H = (c.sp.height ?? 2 * Math.max(...c.sp.radii)) * c.scale, gy = mid.gy, gx = mid.gx;
+    ctx.translate(0, -c.tumbleHop * H); ctx.translate(gx, gy); ctx.rotate(c.rock); ctx.translate(-gx, -gy);
+    const sy = 1 - 2 * c.inv, k = Math.sign(sy || 1) * Math.max(0.42, Math.abs(sy)), ax = gy - H / 2;   // never thinner than 0.42 while it turns over (round, not paper)
+    ctx.translate(0, ax); ctx.scale(1, k); ctx.translate(0, -ax);
+  }
+  c.sp.draw(ctx, segs, { t: c.t, eye: c.eyeOpen, look: c.look, ant: c.ant.map(a => a.a), walk: c.walkAmt, phase: c.phase, eating: c.eating, wow: c.wow, turn: c.turnPsi, inv: c.inv }, pal, c.scale);
   ctx.restore();
 }
 

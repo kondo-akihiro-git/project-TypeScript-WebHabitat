@@ -110,6 +110,7 @@ export const CATERPILLAR: SpeciesDef = {
   id: 'caterpillar', name: 'いもむし', premium: false,
   radii: [5.6, 5.2, 5.1, 5.3, 5.5, 5.6, 5.5, 5.2, 4.7, 4.0],
   spacing: 6.6,
+  tumble: { time: [4, 7], tries: 3, rock: 0.3, hop: 0.6 },   // on its back it squirms and humps its body, then rolls over
   speed: [14, 22],
   gait: { wave: 0.28, lift: 0.32, pulse: 0.8, freq: 1.05 },
   palettes: PALETTES,
