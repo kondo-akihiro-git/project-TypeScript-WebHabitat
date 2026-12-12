@@ -1,0 +1,10 @@
+import { createRequire } from 'node:module'; import path from 'node:path'; import os from 'node:os'; import { mkdtempSync } from 'node:fs';
+const require = createRequire('/Users/aki/開発中/project-TypeScript-WebHabitat/package.json'); const { chromium } = require('playwright-core');
+const EXT = path.resolve('/Users/aki/開発中/project-TypeScript-WebHabitat/build-test/ext'); const sleep = ms => new Promise(r => setTimeout(r, ms));
+const ctx = await chromium.launchPersistentContext(mkdtempSync(path.join(os.tmpdir(), 'ld-')), { channel: 'chromium', headless: true, deviceScaleFactor: 2, viewport: { width: 700, height: 420 }, args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] });
+let sw = ctx.serviceWorkers()[0]; if (!sw) sw = await ctx.waitForEvent('serviceworker'); await sleep(2000);
+await sw.evaluate(async () => { await chrome.storage.local.set({ settings: { enabled: true, species: 'ladybug', palette: 'aka', size: 'l', textLayer: 'front', seenIntro: true } }); });
+const pg = await ctx.newPage(); await pg.goto('http://127.0.0.1:8791/article.html'); await sleep(12000);
+console.log(await pg.evaluate(() => { const h = [...document.querySelectorAll('*')].find(e => e.dataset && e.dataset.whStats); return h ? h.dataset.whStats.slice(0, 160) : 'nostats'; }));
+await pg.screenshot({ path: process.argv[2] + '/lady3.png' });
+await ctx.close();

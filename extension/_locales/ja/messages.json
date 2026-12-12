@@ -20,6 +20,9 @@
  "planPaid": {
   "message": "有料版"
  },
+ "planOwner": {
+  "message": "管理者 有料版"
+ },
  "show": {
   "message": "いもむしを表示"
  },
@@ -110,8 +113,14 @@
  "sp_snail": {
   "message": "かたつむり"
  },
+ "sp_ladybug": {
+  "message": "てんとうむし"
+ },
  "pal_matcha": {
   "message": "まっちゃ"
+ },
+ "pal_aka": {
+  "message": "あか"
  },
  "pal_lemon": {
   "message": "レモン"

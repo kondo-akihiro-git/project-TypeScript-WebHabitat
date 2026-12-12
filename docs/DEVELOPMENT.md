@@ -34,7 +34,7 @@ node scripts/report.mjs tests/results/*.jsonl
 | `src/content/` | ページに入る本体(2枚の透明キャンバス・クリックは素通し) |
 | `src/world/` | ページの要素を「足場」にする地形づくり・経路 |
 | `src/creature/` | 動き(這う・糸で降りる・端に隠れる・文字を避ける) |
-| `src/species/` | 生き物の種類(いもむし・かたつむり。追加できる) |
+| `src/species/` | 生き物の種類(いもむし・かたつむり・てんとうむし。追加できる) |
 | `src/renderer/` | 描画 |
 | `src/popup/` | 設定画面 |
 | `src/licensing/` `backend/` | 有料版のライセンス(Cloudflare Worker + D1 + Stripe) |
