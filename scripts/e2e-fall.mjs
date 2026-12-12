@@ -37,11 +37,10 @@ for (const species of ['caterpillar', 'snail', 'ladybug']) {
   const acts = [];
   for (let t = 0; t < 400; t++) { await wait(60); const s = await stats(page); const a = s.cs[0].act; if (acts[acts.length - 1] !== a) acts.push(a); if (a === 'tumble') { sawTumble = true; const bb = await body(page); maxInv = Math.max(maxInv, bb ? bb.inv : 0); } if (sawTumble && a !== 'tumble' && a !== 'drop') { const bb = await body(page); upright = !!bb && bb.inv === 0; break; } }
   ok(sawTumble && maxInv === 1 && upright, `${species}: lands on its back, struggles, then is upright again (${acts.join('>')})`);
-  // a click on the body when it is on the floor never makes it drop
   // 3) a long fast-forward on this real page: it does fall now and then and nothing throws
-  await page.evaluate(() => postMessage({ whTest: 'sim', seconds: 1200 }, '*')); await wait(2500);
-  const sim = await page.evaluate(() => { const h = document.querySelector('wh-habitat'); return h.dataset.whSim ? JSON.parse(h.dataset.whSim) : null; });
-  ok(!!sim && sim.errors === 0 && (sim.acts.drop ?? 0) > 0 && (sim.acts.tumble ?? 0) > 0, `${species}: 20 simulated minutes on the real page fell and got up (drop ${sim && sim.acts.drop}, tumble ${sim && sim.acts.tumble}, errors ${sim && sim.errors})`);
+  await page.evaluate(() => { delete document.querySelector('wh-habitat').dataset.whSim; postMessage({ whTest: 'sim', seconds: 5000 }, '*'); });
+  let sim = null; for (let t = 0; t < 400 && !sim; t++) { await wait(200); sim = await page.evaluate(() => { const h = document.querySelector('wh-habitat'); return h.dataset.whSim ? JSON.parse(h.dataset.whSim) : null; }); }   // wait for it to finish (slower on CI)
+  ok(!!sim && sim.errors === 0 && (sim.acts.drop ?? 0) > 0 && (sim.acts.tumble ?? 0) > 0, `${species}: 83 simulated minutes on the real page fell and got up (drop ${sim && sim.acts.drop}, tumble ${sim && sim.acts.tumble}, errors ${sim && sim.errors})`);
   const fin = await stats(page); ok(fin.errors === 0 && fin.errs.length === 0, `${species}: no script errors (${fin.errs.slice(0, 1)})`);
   await page.close();
 }
