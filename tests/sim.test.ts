@@ -253,3 +253,42 @@ test('food: it crawls the shorter way round, even when the food is behind its he
   assert.ok(runs >= 6, 'runs ' + runs);
   assert.equal(right, runs, 'it should head for the nearer way: ' + right + '/' + runs);
 });
+
+// ---- ladybug: hard wing-cases, never rippling ----
+import { LADYBUG, SPOTS, frameOf, shellOutline, spotShapes } from '../src/species/ladybug';
+import { layout } from '../src/renderer/render';
+test('ladybug: the shell is rigid (nothing that ripples a caterpillar body can reach it)', () => {
+  assert.deepEqual([LADYBUG.gait.wave, LADYBUG.gait.lift, LADYBUG.gait.pulse], [0, 0, 0]);   // no wave, no lift, no speed pulsing
+  const mk = (extra: number) => LADYBUG.radii.map((r, i) => ({ x: 100 + i * 3.2, y: 100, nx: 0, ny: -1, tx: 1, ty: 0, r: i === 2 ? 5.8 : r * (1 + extra * Math.sin(i)), lift: extra * i, pen: 0, gx: 100, gy: 104 }));
+  // two frames: only the OTHER segments differ (radii, lifts) -> the shell and spots must be identical
+  const a = mk(0), b = mk(0.4);
+  const fa = frameOf(a as any, 1), fb = frameOf(b as any, 1);
+  assert.deepEqual(shellOutline(fa), shellOutline(fb));
+  assert.deepEqual(spotShapes(fa), spotShapes(fb));
+  // and a moving frame (shifted + turned) keeps every pairwise distance of the outline
+  const th = 0.7, c = Math.cos(th), s = Math.sin(th);
+  const fr = { ...fa, x: fa.x + 50, y: fa.y - 20, tx: c, ty: s, nx: -s, ny: c };
+  const o1 = shellOutline(fa), o2 = shellOutline(fr);
+  for (let i = 1; i < o1.length; i++) assert.ok(Math.abs(Math.hypot(o1[i].x - o1[0].x, o1[i].y - o1[0].y) - Math.hypot(o2[i].x - o2[0].x, o2[i].y - o2[0].y)) < 1e-9);
+});
+test('ladybug: seven small spots at fixed positions on the dome, ends smaller, none outside the shell', () => {
+  assert.equal(SPOTS.length, 7);
+  const f = frameOf(LADYBUG.radii.map((r, i) => ({ x: i, y: 0, nx: 0, ny: -1, tx: 1, ty: 0, r, lift: 0, pen: 0, gx: 0, gy: 0 })) as any, 1);
+  const sp = spotShapes(f);
+  assert.deepEqual(sp, spotShapes(f));   // no randomness
+  for (const s of sp) assert.ok(s.rx <= 1 && s.ry <= 1, 'small');
+  const ends = SPOTS.map((p, i) => [p[0], sp[i].rx] as const).sort((x, y) => x[0] - y[0]);
+  assert.ok(ends[0][1] < ends[Math.floor(ends.length / 2)][1] && ends[ends.length - 1][1] < ends[Math.floor(ends.length / 2)][1] + 1e-9);
+  for (let i = 0; i < sp.length; i++) for (let j = i + 1; j < sp.length; j++) assert.ok(Math.hypot(sp[i].x - sp[j].x, sp[i].y - sp[j].y) > 1.6, `spots ${i},${j} apart`);
+});
+test('ladybug: while walking for 10 simulated minutes the shell frame never changes size (rigid under the real layout)', () => {
+  const e = world(PAID_CAPS); const c = new Creature(LADYBUG, 1, 1, seeded(11)); assert.ok(c.descend(e));
+  let worst = 0;
+  for (let i = 0; i < 10 * 60 * 30; i++) {
+    c.update(1 / 30, e);
+    if (i % 5) continue;
+    const segs = layout(c); const f = frameOf(segs, 1), o = shellOutline(f);
+    worst = Math.max(worst, Math.abs(Math.hypot(o[24].x - o[0].x, o[24].y - o[0].y) - 14.8));   // rear-to-front base distance = 2A
+  }
+  assert.ok(worst < 1e-6, `shell width changed by ${worst}`);
+});
