@@ -36,7 +36,7 @@
 Little Caterpillar
 
 ### Summary (up to 132 characters)
-A tiny caterpillar, snail or ladybug lives on your pages, strolling along text and edges. It collects no page content.
+A tiny caterpillar, snail or ladybug lives on your pages: strolls along text, eats food, sometimes falls from the ceiling. No data collected.
 
 ### Description
 A small creature lives on the pages you open, using the edges of headings, text, cards and images as its ground.
@@ -59,7 +59,7 @@ Paid version (480 JPY, one-time purchase, paid outside the store)
 - Network: the license-check API only (a hash of the license key and a random per-device ID)
 - Permission reasons: storage = save settings / activeTab, scripting = show the creature in the tab you pressed / optional host permissions = show it on all sites when you turn the switch on / contextMenus = the right-click food menu / alarms = periodic license check
 
-## スクリーンショット・画像の更新が必要な箇所
+## (貼り付け対象外・作業メモ)スクリーンショット・画像の更新が必要な箇所
 - shot3-popup.png: 旧UI。名前が「Web Habitat」、「表示する場所」「文字との前後」が残り、生き物・言語の欄がない。新しいポップアップ(いもむし表記・生き物3種・色5色・言語)で撮り直す。
 - shot1-shop.png / shot2-article.png: 旧名・旧デザインの可能性あり。てんとうむし・かたつむりが写る画面で撮り直すとよい(要確認)。
 - promo-440x280.png: 新アイコン(緑の角丸+白いいもむし)と名前「いもむし」になっているか確認する。
