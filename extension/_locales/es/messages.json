@@ -20,6 +20,9 @@
  "planPaid": {
   "message": "De pago"
  },
+ "planOwner": {
+  "message": "Admin de pago"
+ },
  "show": {
   "message": "Mostrar la oruga"
  },
@@ -110,8 +113,14 @@
  "sp_snail": {
   "message": "Caracol"
  },
+ "sp_ladybug": {
+  "message": "Mariquita"
+ },
  "pal_matcha": {
   "message": "Matcha"
+ },
+ "pal_aka": {
+  "message": "Rojo"
  },
  "pal_lemon": {
   "message": "Limón"
