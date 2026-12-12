@@ -4,6 +4,7 @@ export const LANGS = ['ja', 'en', 'ko', 'zh_CN', 'es'] as const;
 export type LangCode = typeof LANGS[number];
 export type Lang = 'auto' | LangCode;
 export const LANG_NAMES: Record<LangCode, string> = { ja: '日本語', en: 'English', ko: '한국어', zh_CN: '简体中文', es: 'Español' };
+export const LANG_AUTO = 'Auto · 自動';
 export type Dict = Record<string, { message: string }>;
 
 export const isLang = (v: unknown): v is Lang => v === 'auto' || (LANGS as readonly string[]).includes(v as string);

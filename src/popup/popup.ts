@@ -1,6 +1,6 @@
 import { DEFAULT_SETTINGS, type Settings } from '../shared/types';
 import { activate, API_BASE } from '../licensing/license';
-import { t, loadLang, resolveLang, LANGS, LANG_NAMES, type Lang } from '../shared/i18n';
+import { t, loadLang, resolveLang, LANGS, LANG_NAMES, LANG_AUTO, type Lang } from '../shared/i18n';
 import { normalizeSettings } from '../shared/normalize';
 import { SPECIES, speciesById } from '../species';
 declare const __OWNER__: boolean; // true only in the local owner build; the key itself is never in the popup bundle
@@ -21,7 +21,8 @@ const save = (s: Settings) => chrome.storage.local.set({ settings: s });
   const texts = () => {
     document.documentElement.lang = resolveLang(s.lang, chrome.i18n.getUILanguage()).replace('_', '-');
     document.querySelectorAll<HTMLElement>('[data-i18n]').forEach(e => { e.dataset.t0 ??= e.textContent || ''; e.textContent = t(e.dataset.i18n!, e.dataset.t0); });
-    lg.innerHTML = `<option value="auto">${t('langAuto', 'Same as browser')}</option>` + LANGS.map(c => `<option value="${c}">${LANG_NAMES[c]}</option>`).join('');
+    // the language picker is the same in every language (a reader of one language must be able to find the others): own-language names + Auto
+    lg.innerHTML = `<option value="auto">${LANG_AUTO}</option>` + LANGS.map(c => `<option value="${c}">${LANG_NAMES[c]}</option>`).join('');
   };
   // the words the creature shows on the page follow the chosen language too (the page script cannot read the language files)
   const shareUi = () => chrome.storage.local.set({ ui: { foodWarn: t('foodWarn') } });
@@ -33,6 +34,7 @@ const save = (s: Settings) => chrome.storage.local.set({ settings: s });
     const paid = !!ent?.valid;
     // on = the switch is on AND the all-sites permission is granted (old per-site settings from earlier versions are simply ignored)
     ($('enabled') as HTMLInputElement).checked = s.enabled && on;
+    $('showLabel').textContent = t('show_' + s.species) || t('show');   // only the creature's word changes (snail / ladybug); the app name stays
     sp.innerHTML = SPECIES.map(x => `<option value="${x.id}">${t('sp_' + x.id, x.name)}</option>`).join(''); sp.value = s.species;
     lg.value = s.lang;
     const pals = speciesById(s.species).palettes;
