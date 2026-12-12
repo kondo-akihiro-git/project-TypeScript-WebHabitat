@@ -1,9 +1,9 @@
 import type { SpeciesDef, Seg, DrawState, Palette } from './types';
 import { drawFood } from './caterpillar';
 
-// Flat palettes: body = shell, line = shell outline / seam, dark = head, spots, legs. No black/white, no shading.
+// Same colour ids as every other species (the popup's colour list and the chosen colour never change with the species). Flat palettes: body = shell, line = shell outline / seam, dark = head, spots, legs. No black/white, no shading.
 const PALETTES: Palette[] = [
-  { id: 'aka', name: 'あか', body: '#f0a79a', line: '#d9776a', dark: '#7a3a34', premium: false },
+  { id: 'matcha', name: 'まっちゃ', body: '#c9e0a6', line: '#9fc274', dark: '#52703a', premium: false },
   { id: 'lemon', name: 'レモン', body: '#f6e8a6', line: '#e2c960', dark: '#8a7423', premium: true },
   { id: 'sakura', name: 'さくら', body: '#f8d3dd', line: '#ec9fb6', dark: '#9c5166', premium: true },
   { id: 'sora', name: 'そら', body: '#cde5f5', line: '#8fc0e3', dark: '#3f6c8f', premium: true },

@@ -23,14 +23,14 @@
  "planOwner": {
   "message": "管理员 付费版"
  },
- "lang": {
-  "message": "语言"
- },
- "langAuto": {
-  "message": "跟随浏览器"
- },
  "show": {
   "message": "显示毛毛虫"
+ },
+ "show_snail": {
+  "message": "显示蜗牛"
+ },
+ "show_ladybug": {
+  "message": "显示瓢虫"
  },
  "species": {
   "message": "生物"
@@ -124,9 +124,6 @@
  },
  "pal_matcha": {
   "message": "抹茶"
- },
- "pal_aka": {
-  "message": "红色"
  },
  "pal_lemon": {
   "message": "柠檬"
