@@ -36,7 +36,7 @@
 Little Caterpillar
 
 ### Summary (up to 132 characters)
-A tiny caterpillar, snail or ladybug lives on your pages: strolls along text, eats food, sometimes falls from the ceiling. No data collected.
+A tiny caterpillar, snail or ladybug lives on your pages: it strolls, eats and sometimes falls from the ceiling. No data collected.
 
 ### Description
 A small creature lives on the pages you open, using the edges of headings, text, cards and images as its ground.
