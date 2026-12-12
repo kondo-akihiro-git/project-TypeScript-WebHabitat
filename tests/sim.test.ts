@@ -56,7 +56,8 @@ for (const sp of [CATERPILLAR, SNAIL, LADYBUG]) for (const caps of [PAID_CAPS, F
   assert.equal(c.stat.nan, 0);
   assert.ok(crossed > 0, 'never moved between elements');
   for (const a of ['walk', 'idle', 'curl', 'sleep']) assert.ok(acts.has(a), 'never ' + a);
-  if (caps.paid) { if (sp !== LADYBUG) assert.ok(acts.has('hide') && acts.has('peek'), 'never hid'); }   // hiding is a rare, chance-driven act: not required of the ladybug in a fixed 30 minutes else assert.ok(!acts.has('hide') && !acts.has('inspect'));
+  // hiding is a rare, chance-driven act: not required of the ladybug in a fixed 30 minutes
+  if (caps.paid) { if (sp !== LADYBUG) assert.ok(acts.has('hide') && acts.has('peek'), 'never hid'); } else assert.ok(!acts.has('hide') && !acts.has('inspect'));
 });
 
 test('food: the creature finds a way to the food and eats it', () => {
