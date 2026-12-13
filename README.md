@@ -1,59 +1,62 @@
-# Web Habitat(ウェブ ハビタット)
+# いもむし
 
 ## アプリ概要
 
-いつも見ている Web ページの上を、**小さないもむしがのんびり歩く**ブラウザ拡張です。  
-見出しやカード、画像のふちを足場にして這い、すき間は糸で降り、ウィンドウの端に隠れたり顔を出したりします。  
-文字の上に長く居座らず、クリックや入力のじゃまもしません(いもむしは操作を素通しします)。  
-基本機能は無料。有料版(480円・買い切り)で、大きさ・色・文字の手前/奥の切り替えができます。
+いつも見ている Web ページの上で、**ちいさな生き物がのんびり暮らす**ブラウザ拡張です。  
+**いもむし・かたつむり・てんとうむし**の3種類から選べます。見出しやカード、画像のふちを足場にして歩き、えさを食べ、ときどき天井から落ちてもがき、起き上がります。  
+生き物をクリックすると反応します。周りのクリックや入力のじゃまはしません(生き物は操作を素通しします)。  
+基本機能は無料。有料版(480円・買い切り)で、色(5色)・大きさ(小・中・大)・隠れる/のぞくなどの動きが増えます。設定画面の言語は、日本語・English・한국어・简体中文・Español から選べます。
 
 対応: Chrome / Edge / Brave / Opera ほか Chromium 系ブラウザ、Safari(iPhone)  
-※ 現在はストア公開前です([公開までの手順](docs/RELEASE.md))。
+Chrome ウェブストアで公開中です(最新版は審査中。[公開までの手順](docs/RELEASE.md))。
 
 </br>
 
 主な機能
-- ページの要素(見出し・カード・画像・ボタン)を足場にして這う。体は離れず、波打つように進む
-- すき間は糸で降りる。ウィンドウの上下左右の端を歩き、端に隠れて顔を出す
-- 文字の上にはなるべく乗らない(少し横切るのはOK、居座らない)
-- えさをあげると寄ってきて食べる(ボタン・右クリック)
-- スマホ幅・拡大縮小・ウィンドウの大きさの変更に合わせて動く
+- 生き物を3種類から選べる(いもむし・かたつむり・てんとうむし。てんとうむしは窓の縁を歩き、天井にも上る)
+- ページの要素(見出し・カード・画像・ボタン)や窓の縁を足場にして歩く。段差は糸で降りる
+- ときどき天井から落ちて、背中でもがいてから起き上がる
+- 生き物の体をクリックすると反応する(周りのクリックには反応しない)
+- えさをあげると寄ってきて食べる(ボタン・右クリック・Alt+Shift+F)
+- 設定画面の言語を選べる(日本語・English・한국어・简体中文・Español。標準は自動)
 - 入力欄やパスワードの近くには行かない。ページの文字や入力内容を外部に送らない
-- 動きを減らす設定(OS の「視差効果を減らす」)に従い、見ていないタブでは止まる
+- スマホ幅・拡大縮小・ウィンドウの大きさの変更に合わせて動く。動きを減らす設定に従い、見ていないタブでは止まる
 
 ---
 
 ## 主な画面
 
-- `パソコン` : 商品一覧のカードの上を這うところ
+- `ページで暮らす` : ページの上で歩き、えさを食べます
 
-<kbd><img width="830" alt="パソコンの画面" src="docs/images/desktop-shop.png" /></kbd>
+<kbd><img width="830" alt="ページで暮らす" src="store/images/ja/shot1-hero.png" /></kbd>
 </br></br>
 
-- `拡大` : 体の節が波打ちながら進みます
+- `3種類の生き物` : いもむし・かたつむり・てんとうむしから選べます
 
-<kbd><img width="360" alt="いもむしの拡大" src="docs/images/desktop-shop-zoom.png" /></kbd>
+<kbd><img width="830" alt="3種類の生き物" src="store/images/ja/shot2-species.png" /></kbd>
 </br></br>
 
-- `記事ページ` : 文字の段落ではなく、見出しや余白を選んで歩きます
+- `設定画面` : 生き物・色・大きさ・言語を選びます。えさ、有料版の購入もここから
 
-<kbd><img width="830" alt="記事ページ" src="docs/images/desktop-article.png" /></kbd>
+<kbd><img width="830" alt="設定画面" src="store/images/ja/shot3-settings.png" /></kbd>
 </br></br>
 
-- `iPhone` : スマホでは画面に合った大きさで歩きます
+- `天井から落ちる` : 落ちて、背中でもがき、起き上がります
 
-<kbd><img width="300" alt="iPhoneの画面" src="docs/images/iphone-article.png" /></kbd>
+<kbd><img width="830" alt="天井から落ちる" src="store/images/ja/shot4-fall.png" /></kbd>
 </br></br>
 
-- `iPhone の Safari(実機相当)` : iOS シミュレーターの Safari で Wikipedia を表示したところ
+- `有料版` : 色は5色、大きさは小・中・大
 
-<kbd><img width="300" alt="iPhone Safari" src="docs/images/verify/ios-safari-wikipedia.png" /></kbd>
+<kbd><img width="830" alt="有料版の色と大きさ" src="store/images/ja/shot5-paid.png" /></kbd>
 </br></br>
 
-- `設定画面` : 表示のオン・オフ・生き物・大きさ・色、えさ、有料版の購入
+- `iPhone(Safari と同じ WebKit)` : スマホでは画面に合った大きさで歩きます(左から いもむし・かたつむり・てんとうむし)
 
-<kbd><img width="300" alt="設定画面" src="docs/images/popup.png" /></kbd>
+<kbd><img width="200" alt="iPhone いもむし" src="docs/images/iphone-caterpillar.png" /></kbd> <kbd><img width="200" alt="iPhone かたつむり" src="docs/images/iphone-snail.png" /></kbd> <kbd><img width="200" alt="iPhone てんとうむし" src="docs/images/iphone-ladybug.png" /></kbd>
 </br></br>
+
+画像は `node scripts/build.mjs` のあと `node scripts/store-shots.mjs`(パソコン)と `node scripts/shots.mjs`(iPhone)で、実際の拡張から撮り直せます。
 
 ---
 
