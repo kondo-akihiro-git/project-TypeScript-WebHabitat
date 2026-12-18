@@ -11,3 +11,4 @@
 8. 説明・報告は日本語で書く(コード・コマンド・固有名詞は除く)。不明な情報を捏造しない。
 9. 実装を変えたら関連 docs と README を更新し、作業の最後に docs/HANDOFF.md の「日付ごとの記録」「次にやること」を更新する。
 10. GitHub Actions の無料枠(月2000分・アカウント全体で共有・超過は停止)を節約する: push する前にローカルで `node scripts/build.mjs`・`node scripts/test.mjs`・固定ページ e2e を通し、push は1つの PR につき原則1回(直しは溜めてまとめて)。文書だけの変更ではCIは回らない。CI の作りを変えるときは、1実行あたりの分数を増やさない。
+11. 作業の前に、未完了Issue・マイルストーン・プロジェクトを `gh issue list`・`gh api repos/{owner}/{repo}/milestones`・`gh project list` で確認する(`gh project list` は `read:project` 権限が要る)。新しい課題は必ずIssueとして起票して溜め、コミット・PRはそのIssueに紐づける(`Closes #N`)。
