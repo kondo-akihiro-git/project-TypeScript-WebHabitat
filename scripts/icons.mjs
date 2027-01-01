@@ -1,4 +1,5 @@
-// Flat icon in the free palette: three overlapping body circles with a same-hue outline, one dot eye. No shading.
+// Flat icon of the walking caterpillar (free palette): scalloped segments, stubby legs, two antennae, dot eye and mouth.
+// Small sizes use fewer segments and no legs so the silhouette stays readable.
 import { deflateSync } from 'node:zlib';
 import { mkdirSync, writeFileSync } from 'node:fs';
 function crc(buf) { let c, t = []; for (let n = 0; n < 256; n++) { c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } let r = 0xffffffff; for (const b of buf) r = t[(r ^ b) & 255] ^ (r >>> 8); return (r ^ 0xffffffff) >>> 0; }
@@ -7,8 +8,16 @@ const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 const BG = hex('#e3efd8'), BODY = hex('#a9d18e'), LINE = hex('#86b46a'), DARK = hex('#4f7a3a');
 function png(size) {
   const SS = 4, px = Buffer.alloc(size * size * 4);
-  const lw = Math.max(0.035, 1.2 / size);
-  const balls = [[0.27, 0.6, 0.17], [0.48, 0.55, 0.19], [0.7, 0.49, 0.2]]; // tail -> head (head drawn last)
+  const small = size < 48;
+  const lw = Math.max(0.022, 1.1 / size);
+  // tail -> head (head drawn last, on top); a gentle hump like a walking step
+  const balls = small
+    ? [[0.22, 0.66, 0.14], [0.39, 0.62, 0.15], [0.55, 0.62, 0.155], [0.74, 0.54, 0.19]]
+    : [[0.14, 0.7, 0.095], [0.25, 0.66, 0.11], [0.37, 0.6, 0.118], [0.49, 0.59, 0.122], [0.61, 0.62, 0.125], [0.76, 0.54, 0.165]];
+  const head = balls[balls.length - 1];
+  const legs = small ? [] : balls.slice(0, -1).filter((_, i) => i !== 2).map(([x, y, r]) => [x, y + r - 0.01, x + 0.012, 0.795, 0.027]);
+  const ant = [[head[0] - 0.05, head[1] - head[2] + 0.03, head[0] - 0.1, 0.22], [head[0] + 0.06, head[1] - head[2] + 0.03, head[0] + 0.12, 0.22]];
+  const seg = (u, v, [x1, y1, x2, y2]) => { const dx = x2 - x1, dy = y2 - y1, k = Math.max(0, Math.min(1, ((u - x1) * dx + (v - y1) * dy) / (dx * dx + dy * dy))); return Math.hypot(u - x1 - k * dx, v - y1 - k * dy); };
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     let acc = [0, 0, 0, 0];
     for (let sy = 0; sy < SS; sy++) for (let sx = 0; sx < SS; sx++) {
@@ -16,8 +25,13 @@ function png(size) {
       const rr = 0.22, dx = Math.max(Math.abs(u - .5) - (.5 - rr), 0), dy = Math.max(Math.abs(v - .5) - (.5 - rr), 0);
       if (Math.hypot(dx, dy) > rr) continue;
       let c = BG;
+      if (!small && v > 0.805 && v < 0.835 && u > 0.08 && u < 0.92) c = LINE; // the floor it walks on
+      for (const l of legs) if (seg(u, v, l) < l[4]) c = LINE;
+      for (const a of ant) if (seg(u, v, a) < Math.max(0.016, 0.55 / size) || Math.hypot(u - a[2], v - a[3]) < Math.max(0.032, 0.9 / size)) c = DARK;
       for (const [bx, by, br] of balls) { const d = Math.hypot(u - bx, v - by); if (d <= br) c = d > br - lw ? LINE : BODY; }
-      if (Math.hypot(u - 0.76, v - 0.45) < Math.max(0.035, 1.1 / size)) c = DARK;
+      const [hx, hy] = head;
+      if (Math.hypot(u - hx - 0.055, v - hy + 0.025) < Math.max(0.038, 1.1 / size)) c = DARK;
+      if (!small && Math.hypot(u - hx - 0.085, v - hy - 0.06) < 0.017) c = DARK;
       acc[0] += c[0]; acc[1] += c[1]; acc[2] += c[2]; acc[3] += 255;
     }
     const n = SS * SS, o = (y * size + x) * 4;

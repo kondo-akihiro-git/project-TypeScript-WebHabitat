@@ -1,18 +1,18 @@
 {
  "extName": {
-  "message": "毛毛虫"
+  "message": "Page Pets"
  },
  "extDesc": {
-  "message": "一只住在网页上的小毛毛虫，悠闲地待在浏览器的一角。不会收集或发送网页内容。"
+  "message": "可爱的小虫在网页上爬行。看一看、点一点、喂一喂，放松一下。不收集网页内容。"
  },
  "cmdFeed": {
-  "message": "给毛毛虫喂食"
+  "message": "给宠物喂食"
  },
  "menuFeed": {
-  "message": "在这里放食物（毛毛虫）"
+  "message": "在这里放食物（Page Pets）"
  },
  "subtitle": {
-  "message": "住在网页上的毛毛虫"
+  "message": "在网页上散步的小宠物"
  },
  "planFree": {
   "message": "免费版"

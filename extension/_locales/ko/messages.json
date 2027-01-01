@@ -1,18 +1,18 @@
 {
  "extName": {
-  "message": "애벌레"
+  "message": "Page Pets"
  },
  "extDesc": {
-  "message": "페이지 위에서 사는 작은 애벌레가 브라우저 한쪽 구석에서 느긋하게 지내요. 페이지 내용은 수집하지도 전송하지도 않습니다."
+  "message": "귀여운 벌레가 웹페이지 위를 걸어요. 보고, 클릭하고, 먹이를 주며 힐링하세요. 페이지 내용은 수집하지 않아요."
  },
  "cmdFeed": {
-  "message": "애벌레에게 먹이 주기"
+  "message": "펫에게 먹이 주기"
  },
  "menuFeed": {
-  "message": "여기에 먹이 놓기 (애벌레)"
+  "message": "여기에 먹이 놓기 (Page Pets)"
  },
  "subtitle": {
-  "message": "페이지 위에서 사는 애벌레"
+  "message": "페이지 위를 걷는 작은 펫"
  },
  "planFree": {
   "message": "무료"

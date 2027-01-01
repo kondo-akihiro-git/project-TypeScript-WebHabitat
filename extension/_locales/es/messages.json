@@ -1,18 +1,18 @@
 {
  "extName": {
-  "message": "Oruga"
+  "message": "Page Pets"
  },
  "extDesc": {
-  "message": "Una pequeña oruga vive sobre tus páginas, tranquila en un rincón del navegador. No recopila ni envía su contenido."
+  "message": "Bichos lindos caminan por tus páginas web. Míralos, haz clic, dales comida y relájate. No recopila el contenido."
  },
  "cmdFeed": {
-  "message": "Dar de comer a la oruga"
+  "message": "Dar de comer a tu mascota"
  },
  "menuFeed": {
-  "message": "Poner comida aquí (oruga)"
+  "message": "Poner comida aquí (Page Pets)"
  },
  "subtitle": {
-  "message": "Una oruga que vive en tu página"
+  "message": "Una mascota que camina por tu página"
  },
  "planFree": {
   "message": "Gratis"
