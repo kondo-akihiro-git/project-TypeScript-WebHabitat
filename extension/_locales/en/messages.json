@@ -68,8 +68,9 @@
  "licHeading": {
   "message": "Already purchased?"
  },
+ "buyPitch": {"message": "Paid version: choose colors and sizes, plus extra behaviors on some sites."},
  "licDesc": {
-  "message": "Enter the license key emailed to you after purchase to unlock the paid features. You can also use it in other browsers (up to 5)."
+  "message": "Enter the license key shown on the page after purchase to unlock the paid features. You can also use it in other browsers (up to 5)."
  },
  "licPaidNow": {
   "message": "You have the paid version"

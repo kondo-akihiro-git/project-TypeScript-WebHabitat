@@ -43,7 +43,7 @@ const save = (s: Settings) => chrome.storage.local.set({ settings: s });
     document.querySelectorAll<HTMLElement>('[data-paid]').forEach(e => e.style.display = paid ? 'none' : '');
     document.querySelectorAll<HTMLSelectElement>('[data-paid-input]').forEach(e => e.disabled = !paid);
     $('plan').textContent = paid ? t(__OWNER__ ? 'planOwner' : 'planPaid') : t('planFree'); $('plan').className = 'badge' + (paid ? '' : ' free');
-    $('buyBox').style.display = paid ? 'none' : 'block'; $('paidNow').style.display = paid ? 'block' : 'none';
+    $('buyBox').style.display = $('buyCard').style.display = paid ? 'none' : 'block'; $('paidNow').style.display = paid ? 'block' : 'none';
   };
   await render(); shareUi();
   // every change is saved normalised (a new species resets the colour to one it has), then drawn again from the saved value
@@ -65,8 +65,9 @@ const save = (s: Settings) => chrome.storage.local.set({ settings: s });
   $('feed').onclick = async () => { await chrome.runtime.sendMessage({ type: 'wh-feed-active' }); window.close(); };
   $('buy').onclick = async () => {
     const r = await fetch(`${API_BASE}/checkout/create`, { method: 'POST' }).then(r => r.json()).catch(() => null);
-    if (r?.url) chrome.tabs.create({ url: r.url }); else $('licmsg').textContent = t('buyFail');
+    if (r?.url) chrome.tabs.create({ url: r.url }); else $('buymsg').textContent = t('buyFail');
   };
+  document.querySelectorAll<HTMLElement>('[data-paid]').forEach(e => { e.onclick = () => $('buy').click(); });
   $('act').onclick = async () => {
     $('licmsg').textContent = t('checking');
     const r = await activate(($('key') as HTMLInputElement).value);

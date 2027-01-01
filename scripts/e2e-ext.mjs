@@ -20,11 +20,13 @@ const pop = await ctx.newPage(); await pop.goto(`chrome-extension://${id}/dist/p
 ok(await pop.evaluate(() => ['size', 'palette'].every(i => document.getElementById(i).disabled)), 'free: size/colour locked');
 ok(await pop.evaluate(() => !document.querySelector('input[name=scope]') && document.getElementById('enabled').checked && [...document.querySelectorAll('[data-i18n]')].every(e => e.textContent.trim())), 'popup: one switch only (no scope), every text translated');
 ok(await pop.evaluate(() => document.getElementById('key').offsetParent !== null && document.getElementById('paidNow').offsetParent === null), 'free: key field shown, "paid" notice hidden');
+ok(await pop.evaluate(() => document.getElementById('buy').offsetParent !== null), 'free: buy button visible without opening anything');
 ok(await pop.evaluate(() => document.getElementById('species').options.length >= 1 && document.getElementById('palette').options.length === 5), 'species from registry, 5 palettes');
 // paid
 await sw.evaluate(() => chrome.storage.local.set({ entitlement: { valid: true } })); await pop.reload(); await pop.waitForTimeout(300);
 ok(await pop.evaluate(() => ['size', 'palette'].every(i => !document.getElementById(i).disabled)), 'paid: size/colour unlocked');
 ok(await pop.evaluate(() => document.getElementById('key').offsetParent === null && document.getElementById('paidNow').offsetParent !== null), 'paid: key field hidden, "paid" notice shown');
+ok(await pop.evaluate(() => document.getElementById('buy').offsetParent === null), 'paid: buy button hidden');
 for (const [sel, v] of [['#size', 's'], ['#palette', 'sakura']]) await pop.selectOption(sel, v);
 await pop.waitForTimeout(300);
 const st = await sw.evaluate(() => chrome.storage.local.get('settings'));
