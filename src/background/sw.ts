@@ -40,7 +40,7 @@ async function feed(tabId: number | undefined, atCursor: boolean) {
 }
 
 chrome.runtime.onInstalled.addListener(async d => {
-  if (d.reason === 'install') { await chrome.storage.local.set({ settings: DEFAULT_SETTINGS }); chrome.tabs.create({ url: chrome.runtime.getURL('dist/demo.html') }).catch(() => {}); }   // first run: show the creature at once
+  if (d.reason === 'install') { await chrome.storage.local.set({ settings: DEFAULT_SETTINGS }); if (chrome.i18n.getUILanguage().startsWith('ja')) chrome.tabs.create({ url: chrome.runtime.getURL('dist/demo.html') }).catch(() => {}); }   // first run: show the creature at once (the practice page is Japanese only)
   await migrate();
   chrome.contextMenus.create({ id: 'wh-feed', title: chrome.i18n.getMessage('menuFeed'), contexts: ['page', 'image', 'link', 'selection'] });
   chrome.alarms.create('license', { periodInMinutes: 12 * 60 });
