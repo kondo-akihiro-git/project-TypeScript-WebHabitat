@@ -1,10 +1,11 @@
-<!doctype html><html lang="ja"><meta charset="utf-8"><title>ご購入ありがとうございます</title><link rel="stylesheet" href="style.css">
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ご購入ありがとうございます</title><link rel="stylesheet" href="style.css">
 <main><h1>ご購入ありがとうございます</h1><div class="card" id="out">ライセンスを確認しています…</div>
-<p>拡張機能のポップアップにキーを貼り付けて「認証する」を押してください。</p></main>
+<p>拡張機能のアイコンを押し、「購入済みの方はこちら」を開いてキーを貼り付け、「キーを認証する」を押してください。このページはブックマークしておくと、キーを再表示できます。</p>
+<p lang="en">Thank you! Copy your license key, click the extension icon, open "Already purchased?", paste the key and verify it. Bookmark this page to see the key again.</p></main>
 <script>
 const API='https://web-habitat-api.web-habitat.workers.dev';
 const sid=new URLSearchParams(location.search).get('session_id');
 fetch(API+'/license/claim',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({session_id:sid})}).then(r=>r.json()).then(j=>{
- const o=document.getElementById('out'); o.textContent=j.key?('ライセンスキー：'+j.key):'決済の確認が取れませんでした。少し待ってからこのページを再読み込みしてください。';
-}).catch(()=>{document.getElementById('out').textContent='通信に失敗しました。再読み込みしてください。'});
+ const o=document.getElementById('out'); o.textContent=j.key?('ライセンスキー / License key: '+j.key):'決済の確認が取れませんでした。少し待ってから再読み込みしてください。 / Payment not confirmed yet. Please reload in a moment.';
+}).catch(()=>{document.getElementById('out').textContent='通信に失敗しました。再読み込みしてください。 / Network error. Please reload.'});
 </script></html>

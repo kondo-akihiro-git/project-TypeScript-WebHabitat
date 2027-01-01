@@ -68,8 +68,9 @@
  "licHeading": {
   "message": "¿Ya compraste?"
  },
+ "buyPitch": {"message": "Versión de pago: elige colores y tamaños, y más comportamientos en algunos sitios."},
  "licDesc": {
-  "message": "Introduce la clave de licencia que recibiste por correo tras la compra para activar las funciones de pago. También puedes usarla en otros navegadores (hasta 5)."
+  "message": "Introduce la clave de licencia que aparece en la página tras la compra para activar las funciones de pago. También puedes usarla en otros navegadores (hasta 5)."
  },
  "licPaidNow": {
   "message": "Tienes la versión de pago"
