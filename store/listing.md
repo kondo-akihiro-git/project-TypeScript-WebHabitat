@@ -1,77 +1,143 @@
-# Chrome ウェブストア 掲載情報(v0.4.0)
-ストアの既定言語は英語。下の「英語」を既定の掲載、「日本語」を日本語の掲載に貼る。審査待ち中は編集できないため、反映は審査後。
+# Chrome ウェブストア 掲載情報(v0.5.0)
+名前と概要はzip内の `_locales` から自動で入る(名前は全言語 `Page Pets`)。下の「説明」を言語ごとに貼る。審査待ち中は編集できない。
+
+## English (default)
+
+```
+Cute bugs walk on your web pages. Watch them and relax.
+
+How to use (that's all):
+1. Add Page Pets.
+2. Open any web page.
+3. Your pet starts to walk!
+
+What you can do
+• Watch your pet walk on words, pictures and lines
+• Click it, and it moves
+• Right-click the page to give it food
+• Sometimes it falls down, and gets up again
+• Choose a caterpillar, a snail or a ladybug
+
+It is kind to your work
+• It does not stop your typing, videos or forms
+• It rests when you are not looking at the tab
+• No ads. Your page data is never collected.
+
+Free: all 3 pets.
+Paid (480 yen, you pay only one time): 5 colors, 3 sizes, more moves like hide and peek, and special moves on news, shopping and Google Forms pages.
+```
 
 ## 日本語
 
-### 名前
-いもむし
+```
+かわいい虫がウェブページの上を歩きます。ながめて癒やされましょう。
 
-### 概要(132字以内)
-ページの上で暮らす、ちいさないもむし・かたつむり・てんとうむし。文字や枠のふちをのんびり歩き、えさを食べ、ときどき天井から落ちてもがきます。ページ内容は収集しません。
+使い方はこれだけ：
+1. Page Pets を追加する
+2. ウェブページを開く
+3. ペットが歩き始めます！
 
-### 説明
-開いているページの見出し・文章・カード・画像のふちを足場にして、小さな生き物が暮らします。
+できること
+• 文字・画像・線の上を歩くペットをながめる
+• クリックすると反応する
+• ページを右クリックして、えさをあげる
+• ときどき落ちて、また起き上がる
+• いもむし・かたつむり・てんとうむしから選べる
 
-- 生き物を3種類から選べます:いもむし・かたつむり・てんとうむし
-- 要素のふちや文字の上を歩きます(何もない空白の上はうろつきません)。段差は糸でおりてきます
-- ときどき天井から落ちて、背中でもがいてから起き上がります
-- 生き物をクリックすると反応します(周りのクリックには反応せず、ページ操作のじゃまをしません)
-- 右クリックで、ここにえさを置けます。生き物が近い方から食べに来ます
-- 設定画面の言語を、日本語・English・한국어・简体中文・Español から選べます(標準は自動)
-- 入力欄・動画・フォーム操作の上には乗りません。動きを減らす設定(prefers-reduced-motion)に従い、見ていないタブでは止まります
+じゃまをしません
+• 入力・動画・フォームの操作を妨げません
+• 見ていないタブでは休みます
+• 広告なし。ページの内容は集めません
 
-有料版(480円・買い切り・外部決済)
-- 大きさ(小・中・大)と色(5色)を選べます
-- 隠れる・のぞく・調べる などの動きが増えます
-- ニュース・ショッピング・Googleフォームのページ向けのふるまい
+無料：3種類のペット
+有料（480円・1回だけ）：色5色・大きさ3段階、かくれる・のぞくなどの動き、ニュース・ショッピング・Googleフォーム向けの動き
+```
+
+## 한국어
+
+```
+귀여운 벌레가 웹페이지 위를 걸어요. 보면서 힐링하세요.
+
+사용법은 이것뿐:
+1. Page Pets 추가
+2. 웹페이지 열기
+3. 펫이 걷기 시작해요!
+
+할 수 있는 것
+• 글자, 그림, 선 위를 걷는 펫 구경하기
+• 클릭하면 반응해요
+• 페이지를 우클릭해서 먹이 주기
+• 가끔 떨어졌다가 다시 일어나요
+• 애벌레, 달팽이, 무당벌레 중 선택
+
+방해하지 않아요
+• 입력, 동영상, 양식 사용을 막지 않아요
+• 보지 않는 탭에서는 쉬어요
+• 광고 없음. 페이지 내용은 수집하지 않아요
+
+무료: 펫 3종
+유료 (480엔, 한 번만 결제): 색상 5가지, 크기 3단계, 숨기·엿보기 등의 동작, 뉴스·쇼핑·Google 설문지 전용 동작
+```
+
+## 简体中文
+
+```
+可爱的小虫在网页上爬行。看着它，放松一下。
+
+用法只有这些：
+1. 添加 Page Pets
+2. 打开任意网页
+3. 宠物开始散步！
+
+你可以
+• 看宠物在文字、图片和线条上爬行
+• 点它，它会有反应
+• 右键点击网页喂食
+• 它有时会掉下来，再爬起来
+• 选择毛毛虫、蜗牛或瓢虫
+
+不打扰你
+• 不妨碍输入、视频和表单
+• 不看的标签页里它会休息
+• 无广告。不收集网页内容
+
+免费：3种宠物
+付费（480日元，只付一次）：5种颜色、3种大小、躲藏和偷看等动作，以及新闻、购物和 Google 表单页面的专属动作
+```
+
+## Español
+
+```
+Bichos lindos caminan por tus páginas web. Míralos y relájate.
+
+Cómo usarlo (solo esto):
+1. Añade Page Pets.
+2. Abre cualquier página web.
+3. ¡Tu mascota empieza a caminar!
+
+Qué puedes hacer
+• Mirar cómo camina sobre palabras, fotos y líneas
+• Hacer clic y se mueve
+• Clic derecho en la página para darle comida
+• A veces se cae y se levanta otra vez
+• Elegir una oruga, un caracol o una mariquita
+
+No te molesta
+• No impide escribir, ver videos ni usar formularios
+• Descansa cuando no miras la pestaña
+• Sin anuncios. No recopila el contenido de tus páginas
+
+Gratis: las 3 mascotas.
+De pago (480 yenes, un solo pago): 5 colores, 3 tamaños, más movimientos como esconderse y asomarse, y movimientos especiales en noticias, compras y Google Forms.
+```
 
 ### プライバシー(データ利用の申告)
 - 収集するデータ: なし(ページの文字・入力・閲覧履歴を収集・送信しません)
 - 通信先: ライセンス確認APIのみ(ライセンスキーのハッシュと端末ごとのランダムID)
 - 権限の理由: storage=設定保存 / activeTab・scripting=押したタブで生き物を表示 / optional host permissions=スイッチをオンにしたとき、すべてのサイトで生き物を表示 / contextMenus=えさの右クリックメニュー / alarms=ライセンスの定期確認
 
-## English
-
-### Name
-Little Caterpillar
-
-### Summary (up to 132 characters)
-A tiny caterpillar, snail or ladybug lives on your pages: it strolls, eats and sometimes falls from the ceiling. No data collected.
-
-### Description
-A small creature lives on the pages you open, using the edges of headings, text, cards and images as its ground.
-
-- Pick from 3 creatures: caterpillar, snail or ladybug
-- It walks along element edges and text (never wandering over empty space) and lowers itself on a thread at drops
-- Now and then it falls from the ceiling, struggles on its back, then gets up again
-- Click the creature and it reacts. Clicks around it are ignored, so it never gets in your way
-- Right-click to place food here; the creature comes to eat the nearest piece
-- Choose the settings language: 日本語, English, 한국어, 简体中文 or Español (default: automatic)
-- It stays off inputs, videos and forms, follows prefers-reduced-motion, and stops in tabs you are not viewing
-
-Paid version (480 JPY, one-time purchase, paid outside the store)
-- Choose the size (small, medium, large) and color (5 colors)
-- More moves: hiding, peeking, looking around
-- Behaviors for news, shopping and Google Forms pages
-
-### Privacy (data usage disclosure)
-- Data collected: none (page text, input and browsing history are never collected or sent)
-- Network: the license-check API only (a hash of the license key and a random per-device ID)
-- Permission reasons: storage = save settings / activeTab, scripting = show the creature in the tab you pressed / optional host permissions = show it on all sites when you turn the switch on / contextMenus = the right-click food menu / alarms = periodic license check
-
-## 画像と キャプション案
-撮影: `node scripts/build.mjs && node scripts/store-shots.mjs`(実拡張・Playwright。`store/demo/page.html` のデモページで撮る)。出力は `store/images/ja/` と `store/images/en/`。スクリーンショットは1280x800の5枚、小プロモ440x280、大プロモ1400x560。ストアの既定は英語なので、英語の掲載には `en/`、日本語の掲載には `ja/` を使う。
-
-| 画像 | 見せたいこと | 日本語キャプション | English caption |
-|---|---|---|---|
-| shot1-hero | ページの上で暮らし、えさを食べる | ウェブページが、ちいさな生き物のすみかに | Your web page becomes a tiny creature’s home |
-| shot2-species | 3種類から選べる | 3種類の生き物から選べます | Choose from 3 creatures |
-| shot3-settings | 設定(生き物・色・大きさ・言語) | 設定はかんたん | Settings made simple |
-| shot4-fall | 天井から落ちて起き上がる | 天井から落ちて、もがいて、起き上がる | It falls from the ceiling, struggles, gets up |
-| shot5-paid | 有料版の色5色・大きさ3段階 | 色は5色、大きさは小・中・大 | 5 colors, 3 sizes |
-
 ## 素材
-- スクリーンショット 1280x800: `store/images/{ja,en}/shot1-hero.png` 〜 `shot5-paid.png`
-- 小さいプロモ画像 440x280: `store/images/{ja,en}/promo-440x280.png`
-- 大プロモ画像 1400x560: `store/images/{ja,en}/promo-1400x560.png`
-- アイコン 128x128: `extension/icons/128.png`(zipに同梱)
+- スクリーンショット 1280x800 (言語別・5枚): `store/images/{en,ja,ko,zh_CN,es}/shot1.png` 〜 `shot5.png`
+- 小プロモ 440x280 と マーキー 1400x560 (全言語共通・英語): `store/images/en/promo-440x280.png`, `marquee-1400x560.png`
+- アイコン 128x128: `extension/icons/128.png`
+- 撮影: `node scripts/build.mjs && node scripts/store-shots.mjs`

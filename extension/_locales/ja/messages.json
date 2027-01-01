@@ -1,18 +1,18 @@
 {
  "extName": {
-  "message": "いもむし"
+  "message": "Page Pets"
  },
  "extDesc": {
-  "message": "ページの上で暮らす、ちいさないもむし。ブラウザの片すみでのんびり暮らします。ページの内容は集めず、送りません。"
+  "message": "かわいい虫がウェブページの上を歩きます。ながめて、クリックして、えさをあげて癒やされましょう。ページの内容は集めません。"
  },
  "cmdFeed": {
-  "message": "いもむしにえさをあげる"
+  "message": "ペットにえさをあげる"
  },
  "menuFeed": {
-  "message": "ここにえさを置く（いもむし）"
+  "message": "ここにえさを置く（Page Pets）"
  },
  "subtitle": {
-  "message": "ページの上で暮らすいもむし"
+  "message": "ページの上を歩くちいさなペット"
  },
  "planFree": {
   "message": "無料版"

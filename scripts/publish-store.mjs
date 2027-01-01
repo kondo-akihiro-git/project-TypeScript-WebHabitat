@@ -1,4 +1,4 @@
-// Chrome ウェブストアへ zip をアップロードし、審査に提出する(Chrome Web Store API v1.1)。
+// Chrome ウェブストアへ zip をアップロードする(審査には提出しない)(Chrome Web Store API v1.1)。
 // 必要な環境変数: CWS_CLIENT_ID / CWS_CLIENT_SECRET / CWS_REFRESH_TOKEN / CWS_ITEM_ID
 // 使い方: node scripts/publish-store.mjs release/web-habitat.zip
 import { readFileSync } from 'node:fs';
@@ -23,7 +23,4 @@ console.log('upload:', up.uploadState, JSON.stringify(up.itemError ?? []));
 if (up.uploadState !== 'SUCCESS') console.log('upload response:', JSON.stringify(up).slice(0, 800));
 if (up.uploadState !== 'SUCCESS') { console.error('アップロードに失敗しました'); process.exit(1); }
 
-const pub = await fetch(`https://www.googleapis.com/chromewebstore/v1.1/items/${CWS_ITEM_ID}/publish`, { method: 'POST', headers: h }).then(r => r.json());
-console.log('publish:', JSON.stringify(pub.status ?? pub), JSON.stringify(pub.statusDetail ?? []));
-// 審査中(ITEM_PENDING_REVIEW)は提出済み扱い。それ以外の失敗はジョブを失敗にする
-if (!(pub.status ?? []).some(s => s === 'OK' || s === 'ITEM_PENDING_REVIEW')) { console.error('審査への提出に失敗しました'); process.exit(1); }
+// 審査への提出(送信)は持ち主がダッシュボードで行う

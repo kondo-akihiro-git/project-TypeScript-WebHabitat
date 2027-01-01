@@ -1,18 +1,18 @@
 {
  "extName": {
-  "message": "Little Caterpillar"
+  "message": "Page Pets"
  },
  "extDesc": {
-  "message": "A tiny caterpillar that lives on your pages, quietly in a corner of your browser. It never collects or sends page content."
+  "message": "Cute bugs walk on your web pages. Watch them, click them, feed them and relax. No page data is collected."
  },
  "cmdFeed": {
-  "message": "Feed the caterpillar"
+  "message": "Feed your pet"
  },
  "menuFeed": {
-  "message": "Put food here (caterpillar)"
+  "message": "Put food here (Page Pets)"
  },
  "subtitle": {
-  "message": "A caterpillar living on your page"
+  "message": "A little pet walks on your page"
  },
  "planFree": {
   "message": "Free"

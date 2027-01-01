@@ -60,7 +60,8 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
   let frameP: Platform | null = null;
   function updateFrame() {
     const R = creatures[0]?.R ?? species().radii[0] * scale();
-    const nu: Platform = { id: -7, kind: 'frame', solid: false, backOK: false, el: null, x: scrollX + R, y: scrollY + R, w: Math.max(10, innerWidth - 2 * R), h: Math.max(10, innerHeight - 2 * R) };
+    const M = R * 1.25;   // a little more than the body radius, so feet and shells are not cut off at the window edge
+    const nu: Platform = { id: -7, kind: 'frame', solid: false, backOK: false, el: null, x: scrollX + M, y: scrollY + M, w: Math.max(10, innerWidth - 2 * M), h: Math.max(10, innerHeight - 2 * M) };
     const old = frameP;
     if (old && Math.abs(old.x - nu.x) < 0.01 && Math.abs(old.y - nu.y) < 0.01 && Math.abs(old.w - nu.w) < 0.01 && Math.abs(old.h - nu.h) < 0.01) return;
     frameP = nu; byId.set(nu.id, nu);
@@ -173,14 +174,14 @@ const hasChrome = typeof chrome !== 'undefined' && !!chrome.storage?.local;
       }
       const fr = e.frame;
       // the frame is the body's centre line; the leaf comes to rest on the ground itself, level with the feet
-      const gy = fr ? fr.y + fr.h + (creatures[0]?.R ?? 6) * 0.9 : 0;
+      const gy = fr ? fr.y + fr.h + (creatures[0]?.R ?? 6) * 0.4 : 0;
       if (!food.landed && fr && food.y >= gy && food.x > fr.x - R0 && food.x < fr.x + fr.w + R0) { food.y = gy; food.landed = { p: fr, s: fr.w + fr.h + (fr.x + fr.w - Math.min(fr.x + fr.w, Math.max(fr.x, food.x))) }; }
       if (!food.landed && (food.y > e.docH || food.y > e.view.y + e.view.h + 200)) food.gone = true;
     } else if (food.left <= 0 || performance.now() - food.born > 180000) food.gone = true;
     else if (food.landed.p.kind === 'frame' && e.frame) {
       // resting on the window floor: gravity keeps it there when the window is resized or zoomed
       const fr = e.frame, R0 = creatures[0]?.R ?? 6;
-      food.x = Math.min(fr.x + fr.w + R0 - 4, Math.max(fr.x - R0 + 4, food.x)); food.y = fr.y + fr.h + R0 * 0.9;
+      food.x = Math.min(fr.x + fr.w + R0 - 4, Math.max(fr.x - R0 + 4, food.x)); food.y = fr.y + fr.h + R0 * 0.4;
       food.landed = { p: fr, s: fr.w + fr.h + (fr.x + fr.w - Math.min(fr.x + fr.w, Math.max(fr.x, food.x))) };
     }
   }

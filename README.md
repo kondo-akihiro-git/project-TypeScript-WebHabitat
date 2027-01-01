@@ -1,4 +1,4 @@
-# いもむし
+# Page Pets
 
 ## アプリ概要
 
@@ -28,27 +28,27 @@ Chrome ウェブストアで公開中です(最新版は審査中。[公開ま�
 
 - `ページで暮らす` : ページの上で歩き、えさを食べます
 
-<kbd><img width="830" alt="ページで暮らす" src="store/images/ja/shot1-hero.png" /></kbd>
+<kbd><img width="830" alt="ページで暮らす" src="store/images/ja/shot1.png" /></kbd>
 </br></br>
 
 - `3種類の生き物` : いもむし・かたつむり・てんとうむしから選べます
 
-<kbd><img width="830" alt="3種類の生き物" src="store/images/ja/shot2-species.png" /></kbd>
+<kbd><img width="830" alt="3種類の生き物" src="store/images/ja/shot2.png" /></kbd>
 </br></br>
 
 - `設定画面` : 生き物・色・大きさ・言語を選びます。えさ、有料版の購入もここから
 
-<kbd><img width="830" alt="設定画面" src="store/images/ja/shot3-settings.png" /></kbd>
+<kbd><img width="830" alt="設定画面" src="store/images/ja/shot3.png" /></kbd>
 </br></br>
 
 - `天井から落ちる` : 落ちて、背中でもがき、起き上がります
 
-<kbd><img width="830" alt="天井から落ちる" src="store/images/ja/shot4-fall.png" /></kbd>
+<kbd><img width="830" alt="天井から落ちる" src="store/images/ja/shot4.png" /></kbd>
 </br></br>
 
 - `有料版` : 色は5色、大きさは小・中・大
 
-<kbd><img width="830" alt="有料版の色と大きさ" src="store/images/ja/shot5-paid.png" /></kbd>
+<kbd><img width="830" alt="有料版の色と大きさ" src="store/images/ja/shot5.png" /></kbd>
 </br></br>
 
 - `iPhone(Safari と同じ WebKit)` : スマホでは画面に合った大きさで歩きます(左から いもむし・かたつむり・てんとうむし)
